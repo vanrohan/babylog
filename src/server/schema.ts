@@ -34,6 +34,17 @@ export const operationSchema=z.discriminatedUnion('type',[
 ]);
 export const operationsSchema=z.array(operationSchema).min(1).max(12);
 export class AppError extends Error {constructor(message:string,public status=400){super(message);}}
+type NoteFields=Pick<z.output<typeof entrySchema>,'activity'|'notes'|'endAt'|'pee'|'poo'|'temperature'>;
+export function validateNote(entry:NoteFields,previous?:NoteFields){
+ if(entry.activity!=='note')return;
+ // Allow an edit to keep fields from an older Note.
+ const old=previous?.activity==='note'?previous:undefined;
+ if(!entry.notes.trim()&&entry.notes!==old?.notes)throw new AppError('Enter a note.');
+ if(entry.endAt!==null&&entry.endAt!==old?.endAt)throw new AppError('A note uses one timestamp.');
+ if((entry.pee&&!old?.pee)||(entry.poo&&!old?.poo)||(entry.temperature!==null&&entry.temperature!==old?.temperature)){
+  throw new AppError('A note uses text for findings.');
+ }
+}
 export function localDay(date:Date,timeZone:string){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
  const get=(type:string)=>parts.find(p=>p.type===type)!.value;

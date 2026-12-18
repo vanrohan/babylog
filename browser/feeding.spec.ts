@@ -10,11 +10,12 @@ test('Feeding subtypes survive edits, failed saves, timers, dashboard details, a
  await page.getByLabel('Feeding subtype').selectOption('Bottle');
  await typeEntryTime(page,'start','2026-11-03T13:00');
  await typeEntryTime(page,'end','2026-11-03T13:20');
+ await page.locator('.entry-details summary').click();
  await page.getByLabel('Notes').fill('30 ml. Keep this note.');
  await page.getByRole('button',{name:'Hide entry form',exact:true}).click();
- await page.getByRole('button',{name:'Add an entry',exact:true}).click();
+ await page.getByRole('button',{name:'Resume draft',exact:true}).click();
  await expect(page.getByLabel('Feeding subtype')).toHaveValue('Bottle');
- await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();
  await page.getByLabel('Filter activities').selectOption('feeding');
  const record=page.locator('.timeline-entry');await expect(record).toContainText('Feeding (Bottle)');
  await record.getByRole('button',{name:'Edit Feeding (Bottle) at 13:00',exact:true}).click();
@@ -25,7 +26,7 @@ test('Feeding subtypes survive edits, failed saves, timers, dashboard details, a
  await page.unroute('**/api/entry-saves/*');await page.getByRole('button',{name:'Save changes',exact:true}).click();await expect(record).toContainText('Feeding (Syringe)');
  await page.getByRole('button',{name:'Dashboard',exact:true}).click();await page.getByLabel('Dashboard date').fill('2026-11-03');
  await page.getByLabel('Dashboard activity').selectOption('feeding');await page.getByRole('button',{name:/^2026-11-03: 1 entries/}).click();
- await expect(page.getByRole('region',{name:'Day entries'})).toContainText('Feeds: 1');
+ await expect(page.getByLabel('Range totals').locator('dl > div').filter({hasText:'Feeds'}).locator('dd')).toHaveText('1');
  await page.getByRole('button',{name:/^Feeding \(Syringe\) 13:00/}).click();
  const details=page.getByRole('article',{name:'Entry details'});await expect(details).toContainText('Feeding (Syringe)');await expect(details).toContainText('30 ml. Keep this note.');
  await page.getByRole('button',{name:'Edit in time log',exact:true}).click();await expect(page.getByLabel('Feeding subtype')).toHaveValue('Syringe');

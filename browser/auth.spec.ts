@@ -33,7 +33,7 @@ test('login shows a useful rate-limit error and retains the entered username',as
 test('two devices use the same login and signing out leaves the other signed in',async({page,browser})=>{
  await page.goto('/');await signIn(page);const context=await browser.newContext({serviceWorkers:'block'});
  try{
-  const second=await context.newPage();await second.goto('http://127.0.0.1:3006/');await signIn(second);
+  const second=await context.newPage();await second.goto(page.url());await signIn(second);
   expect((await second.request.get('/api/entries')).status()).toBe(200);
   await settings(page);await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.getByRole('heading',{name:'Sign in',exact:true})).toBeVisible();
   await second.reload();await expect(second.locator('.app-shell')).toBeVisible();expect((await second.request.get('/api/export')).status()).toBe(200);
@@ -41,18 +41,18 @@ test('two devices use the same login and signing out leaves the other signed in'
 });
 
 test('a 401 during Save preserves the household draft after signing in again',async({page})=>{
- await page.goto('/');await signIn(page);await page.getByRole('button',{name:'Add an entry',exact:true}).click();await page.locator('#entry-form').getByRole('button',{name:'Bath',exact:true}).click();await page.getByRole('textbox',{name:/^Notes/}).fill('Retain after an expired Save.');
+ await page.goto('/');await signIn(page);await page.getByRole('button',{name:'Add an entry',exact:true}).click();await page.locator('#entry-form').getByRole('button',{name:'Bath',exact:true}).click();await page.locator('.entry-details summary').click();await page.getByRole('textbox',{name:/^Notes/}).fill('Retain after an expired Save.');
  const before=await (await page.request.get('/api/entries')).json();await page.request.post('/api/auth/logout',{data:{}});
- await page.getByRole('button',{name:'Save entry',exact:true}).click();await expect(page.getByRole('heading',{name:'Sign in',exact:true})).toBeVisible();
+ await page.locator('.entry-save-footer .save-button').click();await expect(page.getByRole('heading',{name:'Sign in',exact:true})).toBeVisible();
  await signIn(page);expect((await (await page.request.get('/api/entries')).json()).length).toBe(before.length);await expect(page.getByRole('textbox',{name:/^Notes/})).toHaveValue('Retain after an expired Save.');
- await page.getByRole('button',{name:'Save entry',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Entry saved.'})).toBeVisible();
+ await page.locator('.entry-save-footer .save-button').click();await expect(page.getByRole('status').filter({hasText:'Entry saved.'})).toBeVisible();
 });
 
 test('a changed credential generation clears a retained draft',async({page})=>{
- await page.goto('/');await signIn(page);await page.getByRole('button',{name:'Add an entry',exact:true}).click();await page.getByRole('textbox',{name:/^Notes/}).fill('Old login draft.');
+ await page.goto('/');await signIn(page);await page.getByRole('button',{name:'Add an entry',exact:true}).click();await page.locator('.entry-details summary').click();await page.getByRole('textbox',{name:/^Notes/}).fill('Old login draft.');
  await page.request.post('/api/auth/logout',{data:{}});await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await expect(page.getByRole('heading',{name:'Sign in',exact:true})).toBeVisible();
  await page.route('**/api/auth/login',async route=>{const response=await route.fetch(),data=await response.json();await route.fulfill({response,json:{...data,user:{...data.user,id:'rotated-household-login'}}});});
- await signIn(page);await page.getByRole('button',{name:'Add an entry',exact:true}).click();await expect(page.getByRole('textbox',{name:/^Notes/})).toHaveValue('');
+ await signIn(page);await page.getByRole('button',{name:'Add an entry',exact:true}).click();await page.locator('.entry-details summary').click();await expect(page.getByRole('textbox',{name:/^Notes/})).toHaveValue('');
 });
 
 test('session expiry stops recording and a failed logout remains visible',async({page})=>{

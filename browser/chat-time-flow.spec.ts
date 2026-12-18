@@ -49,18 +49,18 @@ test('empty ends derive timers and remain available for completion and activity 
  await page.goto('/');await page.getByRole('button',{name:'Add an entry',exact:true}).click();
  for(const activity of ['Feeding','Sleep']){
   await page.getByRole('button',{name:activity,exact:true}).click();
-  if(activity==='Feeding')await page.getByLabel('Breast side',{exact:true}).selectOption('left');
+  if(activity==='Feeding')await page.getByRole('button',{name:'Left',exact:true}).click();
   await expect(page.getByLabel('Still in progress')).toBeChecked();
   await expect(page.getByRole('region',{name:'End time',exact:true})).toBeHidden();
   await showEndTime(page);await expect(page.getByLabel('Still in progress')).not.toBeChecked();
   await page.getByRole('button',{name:'Clear end time',exact:true}).click();await expect(page.getByLabel('Still in progress')).toBeChecked();
-  await page.getByRole('button',{name:'Save entry',exact:true}).click();
+  await page.locator('.entry-save-footer .save-button').click();
   await expect(page.locator('#entry-toggle')).toHaveAttribute('aria-expanded','false');
   const records=await (await request.get('/api/entries')).json();expect(records.find((e:any)=>e.activity===activity.toLowerCase()).status).toBe('active');
   await page.getByRole('button',{name:'Add an entry',exact:true}).click();
  }
  await page.getByRole('button',{name:'Bath',exact:true}).click();await expect(page.getByLabel('Still in progress')).toHaveCount(0);
- await page.getByRole('button',{name:'Save entry',exact:true}).click();await expect(page.locator('#entry-toggle')).toHaveAttribute('aria-expanded','false');
+ await page.locator('.entry-save-footer .save-button').click();await expect(page.locator('#entry-toggle')).toHaveAttribute('aria-expanded','false');
  expect((await (await request.get('/api/entries')).json()).find((e:any)=>e.activity==='bath').status).toBe('completed');
 });
 
@@ -74,9 +74,9 @@ test('Last end uses shared history and keeps exact autumn time through failure a
  await page.getByRole('button',{name:'Use last activity end',exact:true}).click();await expect(page.locator('#start-helper')).toBeHidden();
  await expectEntryTime(page,'start','2026-10-25T02:10');
  await page.route('**/api/entry-saves/*',route=>route.request().method()==='POST'?route.fulfill({status:503,json:{error:'Try again.'}}):route.continue());
- await page.getByRole('button',{name:'Save entry',exact:true}).click();await expect(page.getByRole('alert')).toContainText('save is unconfirmed');
+ await page.locator('.entry-save-footer .save-button').click();await expect(page.getByRole('alert')).toContainText('save is unconfirmed');
  await page.getByRole('button',{name:'Dashboard',exact:true}).click();await page.getByRole('button',{name:'Time log',exact:true}).click();
- await page.unroute('**/api/entry-saves/*');await page.getByRole('button',{name:'Save entry',exact:true}).click();await expect(page.locator('#entry-toggle')).toHaveAttribute('aria-expanded','false');
+ await page.unroute('**/api/entry-saves/*');await page.locator('.entry-save-footer .save-button').click();await expect(page.locator('#entry-toggle')).toHaveAttribute('aria-expanded','false');
  const created=(await (await request.get('/api/entries')).json()).find((e:any)=>e.activity==='sleep');expect(created.startAt).toBe(original);expect(created.status).toBe('active');
  await page.getByRole('textbox',{name:'Diary date',exact:true}).fill('2026-10-25');await page.getByRole('button',{name:'Edit Bath at 00:50',exact:true}).click();await page.getByRole('button',{name:'Change start time',exact:true}).click();
  await expect(page.getByRole('button',{name:'Use last activity end',exact:true})).toBeDisabled();

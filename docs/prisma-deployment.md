@@ -4,7 +4,7 @@ Babylog uses Prisma Compute, Bun, and Postgres in Frankfurt (`eu-central-1`).
 The source branch is `master`. The Prisma production branch is `main`.
 
 [module.ts](../module.ts) declares the service and database. [prisma.config.ts](../prisma.config.ts) selects the region and build configuration.
-The public origin in `module.ts` must match the deployment's domain.
+Replace `https://babylog.example` in `module.ts` with your HTTPS origin before deployment.
 
 Keep existing Composer database node names. Renaming or removing a node can replace its database and delete records.
 
@@ -17,9 +17,17 @@ Compute does not load `.env`.
 | --- | --- |
 | `AUTH_USERNAME` | Household username. |
 | `AUTH_PASSWORD` | Household password. |
-| `OPENROUTER_API_KEY` | Optional server-side Assistant key. |
+| `DEEPSEEK_API_KEY` | Optional secret for direct text chat. Takes priority over OpenRouter and disables OpenRouter recording. |
+| `DEEPSEEK_MODEL` | Direct chat model. The default is `deepseek-flash`. |
+| `OPENROUTER_API_KEY` | Optional secret for OpenRouter chat and recording. |
 | `OPENROUTER_MODEL` | Chat model. Default: `deepseek/deepseek-v4.1-flash-1017`. |
 | `OPENROUTER_STT_MODEL` | Transcription model. Default: `qwen/qwen3-asr-0.6b`. Blank disables recording. |
+
+After approval, verify the linked project and check variable names with `npx prisma project env list --role production`.
+Supply the key through the environment of the Prisma process. Keep the value out of command arguments and logs.
+Run `npx prisma project env add DEEPSEEK_API_KEY --role production` for a new key.
+Use `update` for an existing key. Never import the entire local environment file.
+To select OpenRouter again, clear the DeepSeek key after approval and redeploy.
 
 Configuration changes need a deployment. Unchanged login credentials preserve device sessions; changed credentials revoke them.
 Obtain approval before changing credentials, access, domains, certificates, or network settings.

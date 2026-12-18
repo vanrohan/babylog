@@ -8,7 +8,9 @@ for(let index=0;index<args.length;index++){
  if(!['--origin','--idle-seconds','--expected-entries'].includes(key)||options.has(key))throw new Error('Use --origin, --idle-seconds, and --expected-entries once each.');
  const value=args[++index];if(!value)throw new Error(`Supply a value for ${key}.`);options.set(key,value);
 }
-const origin=new URL(options.get('--origin')??'https://babylog.vanderwalt.de');
+const address=options.get('--origin');
+assert(address,'Supply the HTTPS app address with --origin.');
+const origin=new URL(address);
 assert.equal(origin.protocol,'https:');assert.equal(origin.pathname,'/');assert(!origin.username&&!origin.password&&!origin.search&&!origin.hash);
 const idle=Number(options.get('--idle-seconds')??0),expected=options.has('--expected-entries')?Number(options.get('--expected-entries')):undefined;
 assert(Number.isInteger(idle)&&idle>=0&&idle<=600);

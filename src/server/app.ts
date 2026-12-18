@@ -5,7 +5,7 @@ import {existsSync} from 'node:fs';
 import {z,ZodError} from 'zod';
 import type {DiaryStore,HouseholdAuthentication} from './storage.ts';
 import {AppError,careSchema,daySchema,versionSchema} from './schema.ts';
-import {config,assistantAvailable,transcriptionAvailable} from './settings.ts';
+import {config,chatProvider,assistantAvailable,transcriptionAvailable} from './settings.ts';
 import {LoginRateLimitError} from './login-policy.ts';
 import {assist} from './assistant.ts';
 import {speak,transcribe} from './speech.ts';
@@ -43,7 +43,11 @@ export function createApp<S extends DiaryStore>(store:S,services:AppServices<S>=
  });
  app.use('/api',async(req,_res,next)=>{if(!await auth.session(token(req)))throw new AppError('Sign in to continue.',401);next();});
  app.post('/api/auth/logout',async(req,res)=>{await auth.logout(token(req));res.clearCookie('babylog_session',cookieOptions).json({ok:true});});
- app.get('/api/config',(_req,res)=>res.json({timeZone:config.timeZone,model:config.model,assistantAvailable:assistantAvailable(),transcriptionAvailable:transcriptionAvailable()}));
+ app.get('/api/config',(_req,res)=>{
+  const provider=chatProvider(),speech=transcriptionAvailable();
+  res.json({timeZone:config.timeZone,model:provider.model,chatProvider:provider.key?provider.name:null,
+   assistantAvailable:assistantAvailable(),transcriptionAvailable:speech,transcriptionProvider:speech&&!config.sttUrl?'OpenRouter':null});
+ });
  app.get('/api/entries',async(req,res)=>{
   const day=req.query.day?daySchema.parse(req.query.day):undefined;
   res.json(await store.listEntries(day,config.timeZone));
@@ -57,7 +61,7 @@ export function createApp<S extends DiaryStore>(store:S,services:AppServices<S>=
  app.get('/api/entries/:id/undo',async(req,res)=>res.json({undo:await store.getEntryUndo(String(req.params.id))}));
  app.post('/api/entries/:id/undo',async(req,res)=>res.json(await store.undoEntry(String(req.params.id),z.uuid().parse(req.body?.undoId))));
  app.delete('/api/entries/:id',async(req,res)=>{await store.deleteEntry(String(req.params.id),versionSchema.parse(req.body?.version));res.json({ok:true});});
- app.get('/api/care/:day',async(req,res)=>res.json(await store.getCare(String(req.params.day))));
+ app.get('/api/care/:day',async(req,res)=>res.json(await store.getCare(String(req.params.day),true)));
  app.get('/api/care-tasks',async(_req,res)=>res.json(await store.listCareTasks()));
  app.post('/api/care-tasks',async(req,res)=>res.status(201).json(await store.createCareTask(req.body)));
  app.put('/api/care-tasks/:key',async(req,res)=>res.json(await store.updateCareTask(String(req.params.key),req.body,versionSchema.parse(req.body?.version))));

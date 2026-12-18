@@ -3,7 +3,7 @@ export interface Entry {
  sleepNotice?:string; id:string; activity:string; feedingType:string|null; breastSide?:BreastSide|null; startAt:string; endAt:string|null; status:'active'|'completed';
  pee:boolean; poo:boolean; temperature:number|null; notes:string; version:number; createdAt:string; updatedAt:string;
 }
-export interface CareCheck {done:boolean;version:number}
+export interface CareCheck {done:boolean;version:number;previousDoneDay?:string}
 export interface EntryUndo {id:string;entryId:string;changes:Operation[];targets:Entry[];sleepChanges:number}
 export const careKeys=['vitamin_d','cord','tummy_time','face_wash'] as const;
 export type CareKey=string;

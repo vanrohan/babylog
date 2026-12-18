@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRuntime,type RuntimeInput} from '../src/server/runtime.ts';
 import {PostgresDatabase} from '../src/server/postgres.ts';
-import {config,assistantAvailable,transcriptionAvailable} from '../src/server/settings.ts';
+import {config,chatProvider,assistantAvailable,transcriptionAvailable} from '../src/server/settings.ts';
 import {createTestDiary} from './test-diary.ts';
 
 const input:RuntimeInput={databaseUrl:'postgres://unused',host:'127.0.0.1',port:0,publicOrigin:'https://babylog.example',timeZone:'Europe/Berlin',username:'household',password:'Synthetic runtime password 123'};
@@ -52,4 +52,19 @@ test('Compute runtime closes the database pool when authentication initializatio
  await assert.rejects(createRuntime({...input,databaseUrl:diary.databaseUrl,username:'invalid user'}));
  assert.equal(closed,1);
  assert.equal(Number((await diary.database.query('SELECT COUNT(*) AS count FROM entries')).rows[0].count),0);
+});
+
+test('Direct chat uses its own key and model with or without OpenRouter',async t=>{
+ const diary=await fixture();t.after(()=>diary.close());
+ for(const openrouterKey of ['', 'synthetic-router']){
+  const runtime=await createRuntime({...input,databaseUrl:diary.databaseUrl,openrouterKey,model:'router/model',
+   deepseekKey:' synthetic-direct ',deepseekModel:openrouterKey?' direct-model ':' '});
+  try{
+   assert.equal(assistantAvailable(),true);
+   assert.equal(transcriptionAvailable(),false);
+   assert.equal(chatProvider().baseUrl,'https://api.deepseek.com');
+   assert.equal(chatProvider().key,'synthetic-direct');
+   assert.equal(chatProvider().model,openrouterKey?'direct-model':'deepseek-flash');
+  }finally{await runtime.store.close();}
+ }
 });

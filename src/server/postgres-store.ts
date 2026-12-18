@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { PostgresDatabase } from './postgres.ts';
-import { AppError, careSchema, careTaskInputSchema, careTaskKeySchema, versionSchema, daySchema, entrySchema, localDay, operationsSchema } from './schema.ts';
+import { AppError, careSchema, careTaskInputSchema, careTaskKeySchema, versionSchema, daySchema, entrySchema, localDay, operationsSchema, validateNote } from './schema.ts';
 import { careKeys, careLabels, type CareKey } from '../shared.ts';
 import type { Care, CareTask, Entry, EntryUndo, Operation, Proposal } from '../shared.ts';
 import {postgresSchema} from './postgres-schema.ts';
@@ -88,6 +88,7 @@ export class PostgresStore {
             if (adjust)
                 return (await this.entryWrite(async () => (await this.createEntry(input, false, id))));
             const e = entrySchema.parse(input), now = new Date().toISOString();
+            validateNote(e);
             (await this.run("INSERT INTO entries (id,activity,\"startAt\",\"endAt\",status,pee,poo,temperature,notes,version,\"createdAt\",\"updatedAt\",\"feedingType\",\"breastSide\") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)", id, e.activity, e.startAt, e.endAt, e.status, +e.pee, +e.poo, e.temperature, e.notes, 1, now, now, e.feedingType, e.breastSide));
             return (await this.getEntry(id));
         });
@@ -117,6 +118,7 @@ export class PostgresStore {
             const e = entrySchema.parse(input), old = (await this.getEntry(id));
             if (old.version !== version)
                 throw new AppError('This entry changed on another device. Reload it before saving.', 409);
+            validateNote(e, old);
             if (input && typeof input === 'object' && !Object.hasOwn(input, 'feedingType') && e.activity === 'feeding' && e.feedingType === null && old.activity === 'feeding')
                 e.feedingType = old.feedingType;
             if (input && typeof input === 'object' && !Object.hasOwn(input, 'breastSide') && e.feedingType === 'Breast' && old.feedingType === 'Breast')
@@ -464,11 +466,22 @@ export class PostgresStore {
             return (await this.getCareTask(key));
         });
     }
-    async getCare(day: string): Promise<Care> {
+    async getCare(day: string, includeHistory = false): Promise<Care> {
         daySchema.parse(day);
         const out = Object.fromEntries((await this.listCareTasks()).map(task => [task.key, { done: false, version: 0 }])) as Care;
-        for (const r of (await this.all("SELECT * FROM care WHERE day=$1", day)))
-            out[r.key as keyof Care] = { done: !!r.done, version: Number(r.version) };
+        const rows = await this.all(includeHistory ? `
+            SELECT key,
+                max(done) FILTER (WHERE day=$1) AS done,
+                max(version) FILTER (WHERE day=$1) AS version,
+                max(day) FILTER (WHERE day<$1) AS "previousDoneDay"
+            FROM care
+            WHERE day=$1 OR (day<$1 AND done=1)
+            GROUP BY key
+        ` : 'SELECT key,done,version FROM care WHERE day=$1', day);
+        for (const row of rows) {
+            out[row.key] = { done: !!row.done, version: Number(row.version ?? 0) };
+            if (row.previousDoneDay) out[row.key].previousDoneDay = row.previousDoneDay;
+        }
         return out;
     }
     async setCare(day: string, key: CareKey, done: boolean, version: number, taskVersion?: number) {
@@ -500,10 +513,14 @@ export class PostgresStore {
             const snapshots: Entry[] = [];
             for (const op of operations) {
                 let target: string | undefined;
+                if (op.type === 'create_entry')
+                    validateNote(op.entry);
                 if (op.type === 'update_entry' || op.type === 'delete_entry') {
                     const current = (await this.getEntry(op.id));
                     if (current.version !== op.version)
                         throw new AppError('The proposed entry changed. Ask again.', 409);
+                    if (op.type === 'update_entry')
+                        validateNote(op.entry, current);
                     target = op.id;
                     snapshots.push(current);
                 }

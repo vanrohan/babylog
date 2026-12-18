@@ -90,8 +90,8 @@ test('exact autumn start and end survive a failed save, collapse, and navigation
  await panel.getByRole('button',{name:'Before end',exact:true}).click();await page.getByRole('button',{name:'Set start time',exact:true}).click();
  await expectEntryTime(page,'start','2026-10-25T02:55');await expectEndTime(page,'2026-10-25T02:10');
  await page.route('**/api/entry-saves/*',route=>route.request().method()==='POST'?route.fulfill({status:503,json:{error:'Try again.'}}):route.continue());
- await page.getByRole('button',{name:'Save entry',exact:true}).click();await expect(page.getByRole('alert')).toContainText('save is unconfirmed');
- await page.getByRole('button',{name:'Hide entry form',exact:true}).click();await page.getByRole('button',{name:'Add an entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();await expect(page.getByRole('alert')).toContainText('save is unconfirmed');
+ await page.getByRole('button',{name:'Hide entry form',exact:true}).click();await page.getByRole('button',{name:'Resume draft',exact:true}).click();
  await page.getByRole('button',{name:'Dashboard',exact:true}).click();await page.getByRole('button',{name:'Time log',exact:true}).click();
  await page.unroute('**/api/entry-saves/*');await saveEntry(page);
  const [entry]=await (await request.get('/api/entries')).json();expect(entry.startAt).toBe('2026-10-25T00:55:17.123Z');expect(entry.endAt).toBe('2026-10-25T01:10:17.123Z');
@@ -112,7 +112,7 @@ test('helpers stay disabled during saving and retain wheel values after failure'
  await setWheel(page,'End relative minutes',25,120);
  let finish:()=>void=()=>{};const waiting=new Promise<void>(resolve=>{finish=resolve;});
  await page.route('**/api/entry-saves/*',async route=>{if(route.request().method()==='POST'){expect(route.request().postDataJSON().entry.endAt).toBe('2026-11-09T14:30:17.123Z');await waiting;await route.fulfill({status:503,json:{error:'Try again.'}});}else await route.continue();});
- await page.getByRole('button',{name:'Save entry',exact:true}).click();await expect(page.getByRole('button',{name:'Saving...',exact:true})).toBeDisabled();
+ await page.locator('.entry-save-footer .save-button').click();await expect(page.getByRole('button',{name:'Saving...',exact:true})).toBeDisabled();
  const wheel=page.getByRole('listbox',{name:'End relative minutes',exact:true});await expect(wheel).toHaveAttribute('aria-disabled','true');await expect(wheel).toHaveCSS('overflow-y','hidden');
  for(const control of await page.locator('.time-shortcuts button,.time-helper-toggle,#end-helper button,#end-helper input').all())await expect(control).toBeDisabled();
  finish();await expect(page.getByRole('alert')).toContainText('save is unconfirmed');await expect(page.getByRole('listbox',{name:'End relative minutes',exact:true})).toHaveAttribute('aria-activedescendant','End-relative-minutes-25');await expect(page.getByRole('button',{name:'Set end time',exact:true})).toBeEnabled();

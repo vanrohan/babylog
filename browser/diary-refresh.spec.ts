@@ -25,11 +25,11 @@ test('date navigation reuses entries and keeps Latest Care ready during slow dai
  let release!:()=>void;const gate=new Promise<void>(resolve=>{release=resolve;});
  await page.route('**/api/care/2026-11-17',async route=>{await gate;await route.fulfill({json:checks(true)});});
  await page.goto('/');const latest=page.getByRole('region',{name:'Latest Care',exact:true});
- await expect(latest).toContainText('0h 14m ago');await expect(page.getByLabel('Vitamin D given',{exact:true})).toBeEnabled();
+ await expect(latest).toContainText('14 min ago');await expect(page.getByLabel('Vitamin D given',{exact:true})).toBeEnabled();
  const before=requests.length;
  await page.getByRole('button',{name:'Previous day',exact:true}).click();
  await expect(page.locator('.date-selector')).toContainText('Yesterday');
- await expect(latest).toContainText('0h 14m ago');await expect(latest).not.toContainText('Loading');
+ await expect(latest).toContainText('14 min ago');await expect(latest).not.toContainText('Loading');
  await expect(page.getByLabel('Vitamin D given',{exact:true})).toBeDisabled();
  await expect(page.locator('.log-panel')).toContainText('No entries yet');
  expect(requests.slice(before)).toEqual(['/api/care/2026-11-17']);
@@ -63,7 +63,7 @@ test('daily check failures and late date responses cannot replace Latest Care or
  await page.route('**/api/care/2026-11-15',route=>route.fulfill({status:503,json:{error:'Daily checks are unavailable.'}}));
  await page.getByRole('button',{name:'Previous day',exact:true}).click();
  await expect(page.getByRole('alert')).toContainText('Daily checks are unavailable.');
- await expect(page.getByRole('region',{name:'Latest Care',exact:true})).toContainText('0h 14m ago');
+ await expect(page.getByRole('region',{name:'Latest Care',exact:true})).toContainText('14 min ago');
  await expect(page.getByLabel('Vitamin D given',{exact:true})).toBeDisabled();
  await page.getByRole('button',{name:'Go to today',exact:true}).click();
  await expect(page.getByLabel('Vitamin D given',{exact:true})).toBeEnabled();
@@ -72,7 +72,7 @@ test('daily check failures and late date responses cannot replace Latest Care or
 test('initial task failure does not delay entries and later polling recovers',async({page})=>{
  await fixture(page);let fail=true;
  await page.route('**/api/care-tasks',route=>fail?route.fulfill({status:503,json:{error:'Daily tasks are unavailable.'}}):route.fulfill({json:tasks}));
- await page.goto('/');await expect(page.getByRole('region',{name:'Latest Care',exact:true})).toContainText('0h 14m ago');
+ await page.goto('/');await expect(page.getByRole('region',{name:'Latest Care',exact:true})).toContainText('14 min ago');
  await expect(page.locator('.log-panel')).toContainText('latest-feed');
  await expect(page.getByRole('alert')).toContainText('Daily tasks are unavailable.');
  fail=false;await page.clock.fastForward(10000);await expect(page.getByLabel('Vitamin D given',{exact:true})).toBeEnabled();
@@ -85,7 +85,7 @@ test('initial entry failure stops loading and retries without a page reload',asy
  await page.goto('/');const latest=page.getByRole('region',{name:'Latest Care',exact:true});
  await expect(latest).toContainText('Unavailable');await expect(latest).not.toContainText('Loading');
  fail=false;await page.locator('.log-panel').getByRole('button',{name:'Try again',exact:true}).click();
- await expect(latest).toContainText('0h 14m ago');await expect(page.getByRole('alert')).toHaveCount(0);
+ await expect(latest).toContainText('14 min ago');await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('polling pauses while hidden and resumes once without overlapping entry requests',async({page})=>{
@@ -96,7 +96,7 @@ test('polling pauses while hidden and resumes once without overlapping entry req
   if(count===2)await new Promise<void>(resolve=>{release=resolve;});
   inflight--;await route.fulfill({json:count===1?[feeding]:[]});
  });
- await page.goto('/');await expect(page.getByRole('region',{name:'Latest Care',exact:true})).toContainText('0h 14m ago');
+ await page.goto('/');await expect(page.getByRole('region',{name:'Latest Care',exact:true})).toContainText('14 min ago');
  await page.clock.fastForward(10000);await expect.poll(()=>count).toBe(2);
  await page.clock.fastForward(30000);expect(count).toBe(2);expect(maximum).toBe(1);
  release!();await expect(page.getByRole('region',{name:'Latest Care',exact:true})).toContainText('No record');
@@ -111,7 +111,10 @@ test('local date filtering preserves overnight records and updates relative labe
  await page.clock.setSystemTime(new Date('2026-11-18T22:59:50Z'));
  await page.goto('/');await expect(page.locator('.timeline')).toContainText('overnight');await expect(page.locator('.timeline')).toContainText('running');
  await expect(page.locator('.date-selector')).toContainText('Today');
- await page.clock.fastForward(30000);await expect(page.locator('.date-selector')).toContainText('Yesterday');
+ await page.clock.fastForward(30000);
+ await expect(page.getByRole('textbox',{name:'Diary date',exact:true})).toHaveValue('2026-11-19');
+ await page.getByRole('button',{name:'Previous day'}).click();
+ await expect(page.locator('.date-selector')).toContainText('Yesterday');
  await page.getByRole('button',{name:'Go to today',exact:true}).click();
  await expect(page.locator('.timeline')).toContainText('running');await expect(page.locator('.timeline')).not.toContainText('overnight');
 });
@@ -126,12 +129,12 @@ for(const signOut of [false,true])test(signOut?'sign-out cancels the refresh que
   if(count===2)await gate;
   await route.fulfill({json:snapshot});
  });
- await page.goto('/');await expect(page.getByRole('region',{name:'Latest Care',exact:true})).toContainText('0h 14m ago');
+ await page.goto('/');await expect(page.getByRole('region',{name:'Latest Care',exact:true})).toContainText('14 min ago');
  await page.clock.fastForward(10000);await expect.poll(()=>count).toBe(2);
  await page.getByRole('button',{name:'Add an entry',exact:true}).click();
  await page.getByRole('button',{name:'Feeding',exact:true}).click();
  await page.getByRole('combobox',{name:'Feeding subtype',exact:true}).selectOption('Syringe');
- await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();
  await expect(page.locator('#entry-toggle')).toHaveAttribute('aria-expanded','false');
  if(signOut){
   await page.getByRole('button',{name:'Settings',exact:true}).click();
@@ -144,11 +147,12 @@ for(const signOut of [false,true])test(signOut?'sign-out cancels the refresh que
  }
  release();await expect.poll(()=>count).toBe(3);
  await expect(page.locator('.timeline')).toContainText('saved-feed');
- await expect(page.getByRole('region',{name:'Latest Care',exact:true})).toContainText('0h 0m ago');
+ await expect(page.getByRole('region',{name:'Latest Care',exact:true})).toContainText('0 min ago');
 });
 
 test('JSON export keeps the diary and draft open through cancellation, failure, and repeat download',async({page},info)=>{
  await fixture(page);await page.goto('/');await page.getByRole('button',{name:'Add an entry',exact:true}).click();
+ await page.locator('.entry-details summary').click();
  await page.getByPlaceholder('Optional notes',{exact:true}).fill('Unsaved phone draft');
  await expect(page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:/export/i})).toHaveCount(0);
  await page.getByRole('button',{name:'Settings',exact:true}).click();const dialog=page.getByRole('dialog');

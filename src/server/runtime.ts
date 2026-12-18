@@ -1,6 +1,6 @@
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {config,defaultAssistantModel,defaultTranscriptionModel} from './settings.ts';
+import {config,defaultDeepseekModel,defaultAssistantModel,defaultTranscriptionModel} from './settings.ts';
 import {PostgresDatabase} from './postgres.ts';
 import {PostgresStore} from './postgres-store.ts';
 import {PostgresHouseholdAuth} from './postgres-auth.ts';
@@ -13,6 +13,8 @@ export interface RuntimeInput {
  timeZone:string;
  username:string;
  password:string;
+ deepseekKey?:string;
+ deepseekModel?:string;
  openrouterKey?:string;
  model?:string;
  sttModel?:string;
@@ -30,6 +32,7 @@ export async function createRuntime(input:RuntimeInput){
  Object.assign(config,{
   host:input.host??'0.0.0.0',port:input.port,publicOrigin:origin.origin,timeZone:input.timeZone,
   authUsername:input.username,authPassword:input.password,
+  deepseekApiKey:input.deepseekKey?.trim()??'',deepseekModel:input.deepseekModel?.trim()||defaultDeepseekModel,
   openrouterApiKey:input.openrouterKey?.trim()??'',model:input.model?.trim()||defaultAssistantModel,
   sttUrl:'',sttModel:input.sttModel?.trim()??defaultTranscriptionModel,ttsUrl:'',speechDebugDir:join(tmpdir(),'babylog-speech-debug'),
   clientDirectory:input.clientDirectory??'dist'

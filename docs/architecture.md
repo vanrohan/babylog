@@ -30,6 +30,9 @@ It preserves drafts, selected dates, and chart interaction state during refreshe
 The service worker caches the application shell and excludes API responses.
 Offline writes do not queue.
 Manual entry saves use POST /api/entry-saves/:key with one UUID key per in-memory draft.
+Separate form instances hold the new draft and the current edit.
+Opening an edit keeps the new draft in memory. Reopening the same edit keeps its original version.
+The diary follows Berlin midnight while Today is selected. Date navigation never rewrites draft timestamps.
 The browser retains that key through edits, failed saves, closing, and navigation.
 Confirmed saves and explicit entry changes start a new key. Reloads start a new draft.
 The server stores the request and response in entry_saves.
@@ -70,6 +73,9 @@ Entries store exact UTC timestamps. Household dates and visible times use Europe
 Feeding and Sleep without End are active. Other activities without End remain completed.
 Older completed Sleep records without End have unknown durations.
 
+New Notes contain free text and one timestamp. They use the existing entries table and diary JSON export.
+Note edits and Undo can preserve recorded fields from older Notes. The server validates new Notes before writes and proposals.
+
 Feeding, Nappy, and Bath intervals interrupt overlapping sleep.
 Timed care removes its interval. Care without End stops sleep at its start.
 Adding End can resume unchanged source sleep within its original bounds.
@@ -93,6 +99,8 @@ Diary JSON exports omit Undo receipts.
 Daily task keys survive rename and removal. New tasks receive new keys.
 Task definition versions differ from each day's check version.
 Stale task drafts cannot overwrite another device's rename.
+The daily check read includes the last completed date before the selected date for each task key.
+The browser uses these dates to show gaps in the selected day's checks.
 
 ## Time and aggregation
 
@@ -118,8 +126,11 @@ Exact details retain offsets, and totals use real elapsed timestamps.
 
 ## Assistant
 
-Assistant uses OpenRouter when OPENROUTER_API_KEY is nonblank.
-The browser receives availability flags, never the key.
+A nonblank DEEPSEEK_API_KEY selects direct chat at https://api.deepseek.com/chat/completions.
+DEEPSEEK_MODEL defaults to deepseek-flash. Direct requests disable thinking and require a tool call.
+Otherwise, Assistant uses OpenRouter when OPENROUTER_API_KEY is nonblank.
+The server never retries a failed request with the other provider.
+The browser receives provider names, the chat model, and availability flags. Keys stay on the server.
 OPENROUTER_MODEL defaults to deepseek/deepseek-v4.1-flash-1017.
 The model receives instructions and relevant diary records.
 It can read days, calculate times, ask questions, and propose changes.
@@ -150,9 +161,11 @@ If one requested action lacks required information, the server asks before prepa
 ## Current care and optional speech
 
 Latest Care uses the latest past Feeding and Nappy starts, independent of the selected diary date.
+Latest Care shows the stored breast side for the displayed feed when available.
 Elapsed times cross midnight and clock changes. A disclosure shows the exact start.
 Loading, Offline, and No record distinguish unavailable data from an empty diary.
 
+Direct chat disables OpenRouter transcription.
 OPENROUTER_STT_MODEL defaults to qwen/qwen3-asr-0.6b. Blank disables OpenRouter recording.
 The server sends validated WAV audio to the fixed OpenRouter transcription endpoint.
 The recording code captures mono PCM, flushes final samples, and exports 16 kHz WAV.
@@ -188,11 +201,13 @@ Keep these regression cases when changing the related behavior.
 | --- | --- |
 | Shared login | Wrong username, rotating addresses, concurrent failures, exact expiry, restart, credential changes, and existing sessions. |
 | Save receipts | Concurrent replay, lost responses, restart, changed requests, stale edits, deleted records, and failed create or edit receipts. |
+| Note | Reject invalid fields before writes. Keep exact text and time on save and export. Check confirmation, active Sleep, and legacy Undo. |
 | Transactions | Conflicting writes, concurrent confirmation, failed batches, caught timeouts, connection replacement, and consistent exports. |
 | Sleep and Undo | Equal starts, both care completion orders, unfinished overlaps, manual corrections, stale links, restart, and rollback. |
 | Daily tasks | Rename, removal, retained history, stale drafts, definition changes during inference, and independent check versions. |
 | Time controls | Immediate Save after wheel movement, exact seconds, both autumn occurrences, spring gaps, midnight, helper cancellation, and failed saves. |
 | Assistant | Long clarification history, explicit corrections, mixed batches, unresolved actions, tool execution, and text-only failure. |
+| Providers | Check both keys, blank keys, model selection, secret isolation, failed requests, and a diary read before confirmation. |
 | Availability | Initial failure, timeout, malformed flags, open-page enablement, focus, session expiry, and retained drafts. |
 | Recording | Final samples, silence, weak signal, startup cancellation, interrupted replies, exact retry bytes, and resource cleanup. |
 | Latest Care | Elapsed advancement, midnight, date navigation, future records, empty history, connection loss, and exact start disclosures. |

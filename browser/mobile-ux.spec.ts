@@ -31,16 +31,17 @@ test('current care leads on phones and a collapsed form keeps the full draft',as
  }
  await page.screenshot({path:info.outputPath('time-log-collapsed.png'),fullPage:true});
  await page.getByRole('button',{name:'Add an entry',exact:true}).click();
- await page.getByLabel('Breast side',{exact:true}).selectOption('left');
+ await page.getByRole('button',{name:'Left',exact:true}).click();
+ await page.locator('.entry-details summary').click();
  await page.getByLabel('Notes').fill('Unsaved notes.');await page.getByLabel('Pee',{exact:true}).check();await page.getByLabel('Temperature',{exact:true}).fill('36.7');
  await page.getByRole('button',{name:'Hide entry form',exact:true}).click();
  await expect(page.getByLabel('Notes')).toBeHidden();
- await page.getByRole('button',{name:'Add an entry',exact:true}).click();
+ await page.getByRole('button',{name:'Resume draft',exact:true}).click();
  await expect(page.getByLabel('Notes')).toHaveValue('Unsaved notes.');await expect(page.getByLabel('Pee',{exact:true})).toBeChecked();await expect(page.getByLabel('Temperature',{exact:true})).toHaveValue('36.7');
  await page.route('**/api/entry-saves/*',route=>route.request().method()==='POST'?route.fulfill({status:503,json:{error:'Save failed. Try again.'}}):route.continue());
- await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();
  await expect(page.getByRole('alert')).toContainText('save is unconfirmed');await expect(page.getByLabel('Notes')).toHaveValue('Unsaved notes.');
- await page.unroute('**/api/entry-saves/*');await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.unroute('**/api/entry-saves/*');await page.locator('.entry-save-footer .save-button').click();
  await expect(page.getByLabel('Notes')).toBeHidden();
  await page.getByRole('button',{name:'Edit Nappy change at 10:15'}).click();await expect(page.getByLabel('Notes')).toHaveValue('Quick check.');
  await page.screenshot({path:info.outputPath('time-log-edit.png'),fullPage:true});

@@ -8,6 +8,7 @@ const input=service.input();
 const {app,store}=await createRuntime({
  databaseUrl:service.load().diary.url,port:service.port(),publicOrigin:input.publicOrigin,timeZone:input.timeZone,
  username:input.username?.expose()??'',password:input.password?.expose()??'',
+ deepseekKey:input.deepseekKey?.expose(),deepseekModel:input.deepseekModel,
  openrouterKey:input.openrouterKey?.expose(),model:input.model,sttModel:input.sttModel,freshConnections:true,
  clientDirectory:fileURLToPath(new URL('./public',import.meta.url))
 });

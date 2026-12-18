@@ -44,7 +44,7 @@ test('task proposals snapshot labels and reject renamed or removed tasks in one 
     const renamed = (await store.updateCareTask(task.key, { label: 'Open the windows' }, 1));
     await assert.rejects(async () => (await store.confirm(proposed.id)), /changed/);
     assert.equal((await store.getCare('2026-11-03'))[task.key].done, false);
-    const batch = (await store.propose([{ type: 'create_entry', entry: { activity: 'note', startAt: '2026-11-03T10:00:00Z' } }, input], 'Add a note and check.'));
+    const batch = (await store.propose([{ type: 'create_entry', entry: { activity: 'note', startAt: '2026-11-03T10:00:00Z', notes: 'Care observation.' } }, input], 'Add a note and check.'));
     (await store.removeCareTask(task.key, renamed.version));
     await assert.rejects(async () => (await store.confirm(batch.id)), /removed/);
     assert.equal((await store.listEntries()).length, 0);

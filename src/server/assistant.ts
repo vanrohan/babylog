@@ -2,7 +2,7 @@ import {Agent} from '@earendil-works/pi-agent-core';
 import {createModels,createProvider,type Model,type Message} from '@earendil-works/pi-ai';
 import {openAICompletionsApi} from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import {Type} from 'typebox';
-import {config,assistantAvailable} from './settings.ts';
+import {config,chatProvider,assistantAvailable} from './settings.ts';
 import {dateTimeInput} from '../time.ts';
 import {assistantTimeToIso,calculateDateTime,resolveSleepInterval} from './assistant-time.ts';
 import {z} from 'zod';
@@ -55,10 +55,11 @@ export function currentSleepTarget(store:{listEntries():Entry[]},commands:string
 const contextualEntry=(entry:Entry)=>({...entry,startAt:dateTimeInput(entry.startAt,config.timeZone),endAt:entry.endAt?dateTimeInput(entry.endAt,config.timeZone):null});
 
 export function assistantMessages(command:string,conversation:ConversationTurn[],now:Date):Message[]{
+ const provider=chatProvider();
  const user=(text:string,at:Date)=>({role:'user' as const,content:`${text}\n[Request time: ${dateTimeInput(at.toISOString(),config.timeZone)} ${config.timeZone}.]`,timestamp:at.getTime()});
  return [...conversation.flatMap(turn=>[
   user(turn.command,new Date(turn.at)),
-  {role:'assistant' as const,content:[{type:'text' as const,text:turn.reply}],api:'openai-completions' as const,provider:'openrouter',model:config.model,
+  {role:'assistant' as const,content:[{type:'text' as const,text:turn.reply}],api:'openai-completions' as const,provider:provider.id,model:provider.model,
    usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}},stopReason:'stop' as const,timestamp:Date.parse(turn.at)}
  ]),user(command,now)];
 }
@@ -69,12 +70,13 @@ export async function assist(store:DiaryStore,command:string,day:string,conversa
  const activeTasks=tasks.filter(task=>task.active);
  const taskVersions=new Map(activeTasks.map(task=>[task.key,task.version]));
  const taskChoices=activeTasks.map(({key,label})=>({key,label}));
- const model:Model<'openai-completions'>={id:config.model,name:config.model,api:'openai-completions',provider:'openrouter',baseUrl:config.llmBaseUrl,
+ const provider=chatProvider();
+ const model:Model<'openai-completions'>={id:provider.model,name:provider.model,api:'openai-completions',provider:provider.id,baseUrl:provider.baseUrl,
   reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:262144,maxTokens:4096,
   compat:{supportsDeveloperRole:false,supportsStore:false,maxTokensField:'max_tokens'}};
  const models=createModels();
- models.setProvider(createProvider({id:'openrouter',name:'OpenRouter',baseUrl:config.llmBaseUrl,
-  auth:{apiKey:{name:'OPENROUTER_API_KEY',resolve:async()=>({auth:{apiKey:config.openrouterApiKey}})}},models:[model],api:openAICompletionsApi()}));
+ models.setProvider(createProvider({id:provider.id,name:provider.name,baseUrl:provider.baseUrl,
+  auth:{apiKey:{name:provider.keyName,resolve:async()=>({auth:{apiKey:provider.key}})}},models:[model],api:openAICompletionsApi()}));
  const sleepTarget=currentSleepTarget({listEntries:()=>entries},command);
  const sleepInterval=resolveSleepInterval(command,conversation,now);
  let proposal:Proposal|null=null;
@@ -174,6 +176,8 @@ Never select a new feed's method from recent records. A prior Bottle record does
 Preserve stated amounts and formula names in notes. Preserve feedingType during unrelated edits.
 Never infer bottle feeding from Aptamil, formula, or an imported feeding record.
 Use bath for bathing or bath time. Use one timestamp unless the user supplies an end time.
+Use note for standalone observations. Keep the observation text in notes and use one timestamp.
+For a new note, set endAt and temperature to null, status to completed, and pee and poo to false.
 Never infer a new feed side from recent records. Only use the user instruction or its clarification.
 Breast feeds need breastSide="left", "right", or "both". Ask which side if it is missing.
 Use "both" only for equal time on both breasts. Preserve breastSide during unrelated edits.
@@ -271,7 +275,7 @@ Recent records: ${JSON.stringify(entries.slice(0,40).map(contextualEntry))}\nDai
     return {content:[{type:'text',text:'Changes are ready for human review. Nothing is saved yet.'}],details:{},terminate:true};
    }}]},
   streamFn:(m,context,options)=>models.streamSimple(m,context,{...options,maxTokens:4096}),
-  onPayload:payload=>({...payload as object,temperature:0,tool_choice:'required'}),
+  onPayload:payload=>({...payload as object,temperature:0,tool_choice:'required',...(provider.id==='deepseek'?{thinking:{type:'disabled'}}:{})}),
   beforeToolCall:async()=>{if(++calls>30)return {block:true,reason:'Use a shorter command.',terminate:true};},
   toolExecution:'sequential',maxRetryDelayMs:10_000
  });

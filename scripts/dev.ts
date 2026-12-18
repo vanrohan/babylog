@@ -9,6 +9,7 @@ if(!databaseUrl)throw new Error('Set DEV_DATABASE_URL to a development Postgres 
 const {app,store}=await createRuntime({
  databaseUrl,host:'127.0.0.1',port:3005,publicOrigin:'http://127.0.0.1:3005',timeZone:'Europe/Berlin',
  username:process.env.AUTH_USERNAME??'',password:process.env.AUTH_PASSWORD??'',
+ deepseekKey:process.env.DEEPSEEK_API_KEY,deepseekModel:process.env.DEEPSEEK_MODEL,
  openrouterKey:process.env.OPENROUTER_API_KEY,model:process.env.OPENROUTER_MODEL,sttModel:process.env.OPENROUTER_STT_MODEL,freshConnections:true
 });
 const stopSpeechCleanup=startSpeechDebugCleanup();

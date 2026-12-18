@@ -19,7 +19,7 @@ test('current care timers cross midnight and ignore the selected diary date and 
  await expect(current.getByText('Started 2026-11-07 at 23:00',{exact:true})).toBeVisible();
  await current.locator('.care-now-item').nth(1).locator('summary').click();
  await request.put('/api/entries/'+nappy.id,{data:{...nappy,startAt:'2026-11-08T08:00:00Z'}});
- await page.clock.fastForward(10000);await expect(current).toContainText('0h 31m ago');
+ await page.clock.fastForward(10000);await expect(current).toContainText('31 min ago');
  await page.screenshot({path:info.outputPath('care-now.png'),fullPage:true});
  const changed=await (await request.get('/api/entries')).json();const updated=changed.find((e:any)=>e.id===nappy.id);
  await request.delete('/api/entries/'+nappy.id,{data:{version:updated.version}});

@@ -1,19 +1,36 @@
 # Babylog
 
-A shared baby care diary for phones, tablets, and desktop browsers.
+Babylog gives caregivers one shared diary on phones, tablets, and computers.
+Check the last feed, start a sleep timer, or leave a note for the next caregiver.
+
+| Time log | Start a feed | Weekly view |
+| :---: | :---: | :---: |
+| ![Daily checks and the latest note, nappy change, and feed](docs/screenshots/diary.png) | ![The feeding form with the right breast selected and the start time set to 17:40](docs/screenshots/feeding.png) | ![The dashboard in dark mode with weekly totals and a daily timeline](docs/screenshots/week.png) |
+
+All screenshots use synthetic records.
+
+## What you can track
 
 - Record feeds, sleep, nappy changes, baths, notes, and custom activities.
-- Track active feeds and sleep, breast sides, daily tasks, and care patterns.
-- Share one diary and household login across devices.
-- Review Assistant proposals before applying changes. Typing and recording use OpenRouter.
+- Track the breast side and duration of each feed.
+- Set daily tasks and see gaps of two days or more since the last check.
+- Keep a draft while you edit another entry. Undo the last manual edit.
+- Export the diary as JSON.
 
-The frontend uses React, TypeScript, and Vite. The server uses Bun, Express, and Postgres.
-Household dates use Europe/Berlin.
+## Compare days
 
-The [hosted instance](https://babylog.vanderwalt.de) requires a household login.
+The dashboard lines up each day on the same 24-hour scale.
+In this example, the purple bars show sleep. The pink marks show feeds.
+Select a day to inspect its entries or edit a record.
+
+![Seven days of sleep, feeds, nappy changes, and baths with totals beside each day](docs/screenshots/dashboard.png)
+
+Babylog uses one household login. Each device gets its own session.
+Dates and times use the Europe/Berlin time zone.
 
 ## Run locally
 
+The client uses React, TypeScript, and Vite. The server uses Bun, Express, and Postgres.
 Install Node.js 24, Bun, and Postgres.
 
 ```sh
@@ -22,32 +39,37 @@ cp .env.example .env
 ```
 
 Set `DEV_DATABASE_URL`, `AUTH_USERNAME`, and `AUTH_PASSWORD` in `.env`.
-Use a development database with synthetic records.
+Use a development database with synthetic records. Choose a password with 12 to 128 characters.
 
-Start the API:
+Start the API.
 
 ```sh
 npm run dev
 ```
 
-Start Vite in another terminal:
+Start Vite in another terminal.
 
 ```sh
 npm run dev:ui
 ```
 
-The API listens on `http://127.0.0.1:3005`. Vite proxies API requests to that address.
+Open the local URL that Vite prints. Vite sends API requests to `http://127.0.0.1:3005`.
 The development command loads `.env`. Tests and production do not.
 
-## Assistant
+## Optional Assistant
 
-Set `OPENROUTER_API_KEY` to enable Assistant. The key stays on the server.
-`OPENROUTER_MODEL` selects the chat model. `OPENROUTER_STT_MODEL` selects transcription; a blank value disables recording.
+You can enter records manually without an API key.
+Assistant sends your instructions and relevant diary records to the selected provider.
+Review and confirm each proposed change before Babylog saves it.
+
+Set `DEEPSEEK_API_KEY` for direct text chat. `DEEPSEEK_MODEL` defaults to `deepseek-flash`.
+For OpenRouter, leave the DeepSeek key blank and set `OPENROUTER_API_KEY`.
+Use `OPENROUTER_MODEL` for chat and `OPENROUTER_STT_MODEL` for recording. A blank transcription model disables recording.
 See [.env.example](.env.example) for defaults.
 
-Without the key, manual entry still works and Assistant stays hidden.
-OpenRouter receives instructions, relevant diary records, and recordings submitted for transcription.
-Assistant changes require confirmation.
+The server keeps both keys private. DeepSeek takes priority when both keys exist.
+Babylog does not switch providers after a failed request.
+Only OpenRouter mode sends recordings for transcription.
 
 ## Tests
 

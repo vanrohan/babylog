@@ -12,6 +12,7 @@ test.beforeEach(async({page,request})=>{
  await page.goto('/');
  await page.getByRole('textbox',{name:'Diary date',exact:true}).fill('2026-11-07');
  await page.getByRole('button',{name:'Add an entry',exact:true}).click();
+ await page.locator('.entry-details summary').click();
  await page.getByRole('button',{name:'Sleep',exact:true}).click();
  await typeEntryTime(page,'start','2026-11-07T13:10');await showEndTime(page);
 });
@@ -23,7 +24,7 @@ test('15min replaces the end from the current start for new and edited events',a
  await typeEntryTime(page,'start','2026-11-07T13:20');
  await quick.click();await expectEndTime(page,'2026-11-07T13:35');
  expect(await (await request.get('/api/entries')).json()).toEqual([]);
- await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();
  await expect(page.locator('.timeline-entry')).toContainText('13:20 - 13:35');
  await page.getByRole('button',{name:'Edit Sleep at 13:20',exact:true}).click();
  await typeEntryTime(page,'start','2026-11-07T13:40');
@@ -39,15 +40,15 @@ test('overnight 15min drafts survive failure, collapse, and navigation',async({p
  await expectEndTime(page,'2026-11-08T00:10');
  await page.getByLabel('Notes').fill('Keep this overnight draft.');
  await page.route('**/api/entry-saves/*',route=>route.request().method()==='POST'?route.fulfill({status:503,json:{error:'Try again.'}}):route.continue());
- await page.getByRole('button',{name:'Save entry',exact:true}).click();await expect(page.getByRole('alert')).toContainText('save is unconfirmed');
+ await page.locator('.entry-save-footer .save-button').click();await expect(page.getByRole('alert')).toContainText('save is unconfirmed');
  await page.getByRole('button',{name:'Hide entry form',exact:true}).click();
  await expect(page.locator('#entry-toggle')).toHaveAttribute('aria-expanded','false');
- await page.getByRole('button',{name:'Add an entry',exact:true}).click();
+ await page.getByRole('button',{name:'Resume draft',exact:true}).click();
  await page.getByRole('button',{name:'Dashboard',exact:true}).click();
  await page.getByRole('button',{name:'Time log',exact:true}).click();
  await expectEndTime(page,'2026-11-08T00:10');
  await expect(page.getByLabel('Notes')).toHaveValue('Keep this overnight draft.');
- await page.unroute('**/api/entry-saves/*');await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.unroute('**/api/entry-saves/*');await page.locator('.entry-save-footer .save-button').click();
  await expect(page.locator('.timeline-entry')).toContainText('23:55 - 00:10 (2026-11-08)');
  const [entry]=await (await request.get('/api/entries')).json();expect(Date.parse(entry.endAt)-Date.parse(entry.startAt)).toBe(15*60_000);
 });

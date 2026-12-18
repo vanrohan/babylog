@@ -30,7 +30,17 @@ async function modelFixture(t: TestContext, respond: (body: any, call: number) =
     t.after(() => { config.llmBaseUrl = old; config.openrouterApiKey = previousKey; server.closeAllConnections(); server.close(); });
     return () => calls;
 }
-test('Assistant separates daily check versions from task definition versions', async (t) => {
+for(const direct of [false,true])test((direct?'DeepSeek':'OpenRouter')+' separates daily check versions from task definition versions', async (t) => {
+    if(direct){
+        config.deepseekApiKey='test-key';
+        t.after(()=>{config.deepseekApiKey='';});
+        const send=globalThis.fetch;
+        t.mock.method(globalThis,'fetch',async(input:RequestInfo|URL,init?:RequestInit)=>{
+            const request=new Request(input,init);
+            assert.equal(request.url,'https://api.deepseek.com/chat/completions');
+            return send(config.llmBaseUrl+'/chat/completions',{method:'POST',headers:request.headers,body:await request.text()});
+        });
+    }
     const store = (await testStore());
     t.after(async () => (await store.close()));
     const original = (await store.createCareTask({ label: 'Stroll' }));
@@ -85,3 +95,26 @@ for (const change of ['rename', 'remove'] as const)
         assert.equal((await store.getCare('2026-11-03'))[task.key].done, false);
         assert.equal(Number((await store.database.query('SELECT COUNT(*) AS n FROM proposals')).rows[0].n), 0);
     });
+
+test('A direct chat failure never sends the instruction to OpenRouter',async t=>{
+    const store=await testStore();
+    t.after(()=>store.close());
+    const previous={...config};
+    t.after(()=>{Object.assign(config,previous);});
+    config.deepseekApiKey='synthetic-direct';
+    config.openrouterApiKey='synthetic-router';
+    const calls:Request[]=[];
+    t.mock.method(globalThis,'fetch',async(input:RequestInfo|URL,init?:RequestInit)=>{
+        calls.push(new Request(input,init));
+        return Response.json({error:{message:'synthetic-direct'}},{status:401});
+    });
+    await assert.rejects(assist(store,'Add a bath.','2026-11-03'),/Assistant is unavailable.*Nothing is saved/);
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].url,'https://api.deepseek.com/chat/completions');
+    assert.equal(calls[0].headers.get('authorization'),'Bearer synthetic-direct');
+    const body=await calls[0].json();
+    assert.equal(body.model,'deepseek-flash');
+    assert.deepEqual(body.thinking,{type:'disabled'});
+    assert.equal(body.tool_choice,'required');
+    assert.deepEqual(await store.listEntries(),[]);
+});

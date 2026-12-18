@@ -79,7 +79,7 @@ test('undo rejects changed targets but permits unrelated diary writes and checks
         const old = (await s.createEntry({ activity: 'walk', startAt: at(10) }));
         const edited = (await s.updateEntry(old.id, { ...old, startAt: at(11) }, old.version));
         const undo = (await s.getEntryUndo(old.id))!;
-        const other = (await s.createEntry({ activity: 'note', startAt: at(12) }));
+        const other = (await s.createEntry({ activity: 'note', startAt: at(12), notes: 'Unrelated observation.' }));
         (await s.updateEntry(other.id, { ...other, notes: 'Unrelated.' }, other.version));
         (await s.setCare('2026-11-15', 'vitamin_d', true, 0));
         (await s.undoEntry(old.id, undo.id));

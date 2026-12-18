@@ -11,7 +11,7 @@ for(const mode of ['disabled','loading','failure'] as const){
    return route.fulfill({json:{assistantAvailable:false,transcriptionAvailable:false}});
   });
   await page.goto('/assistant');
-  await expect(page.getByRole('heading',{name:'Our daily diary',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Latest Care',exact:true})).toBeVisible();
   await expect(page.getByRole('region',{name:'Assistant',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Settings',exact:true}).last().click();
   await expect(page.getByRole('button',{name:'Assistant',exact:true})).toHaveCount(0);
@@ -34,6 +34,7 @@ test('Settings opens typed Assistant without speech, keeps typed focus, and pres
  await page.route('**/api/proposals/typed-proposal/reject',route=>route.fulfill({json:{ok:true}}));
  await page.goto('/');
  await page.getByRole('button',{name:'Add an entry',exact:true}).click();
+ await page.locator('.entry-details summary').click();
  await page.getByRole('textbox',{name:/^Notes/}).fill('Keep this manual draft.');
  await page.getByLabel('Pee',{exact:true}).check();
  await expect(page.getByRole('button',{name:'Assistant',exact:true})).toHaveCount(1);
@@ -64,7 +65,7 @@ test('an open page receives Assistant availability without losing its draft',asy
  await page.clock.install();let enabled=false,calls=0;
  await page.route('**/api/config',route=>{calls++;return route.fulfill({json:{assistantAvailable:enabled,transcriptionAvailable:enabled}});});
  await page.goto('/');await expect.poll(()=>calls).toBe(1);
- await page.getByRole('button',{name:'Add an entry',exact:true}).click();await page.getByLabel('Notes').fill('Keep this open draft.');
+ await page.getByRole('button',{name:'Add an entry',exact:true}).click();await page.locator('.entry-details summary').click();await page.getByLabel('Notes').fill('Keep this open draft.');
  await expect(page.getByRole('button',{name:'Assistant',exact:true})).toHaveCount(0);
  enabled=true;await page.clock.fastForward(10000);
  const assistant=page.getByRole('button',{name:'Assistant',exact:true});await expect(assistant).toBeVisible();
@@ -119,6 +120,26 @@ test('session expiry cancels a config response before the retained page signs in
  delayed=false;release();
  await page.getByLabel('Username',{exact:true}).fill('browser-owner');await page.getByLabel('Password',{exact:true}).fill('Synthetic browser password 123');
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
- await expect(page.getByRole('heading',{name:'Our daily diary',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Latest Care',exact:true})).toBeVisible();
  await expect.poll(()=>calls).toBe(3);await expect(page.getByRole('button',{name:'Assistant',exact:true})).toHaveCount(0);
+});
+
+test('Examples identifies the current provider and keeps the instruction on refresh',async({page},info)=>{
+ let direct=true;
+ await page.route('**/api/config',route=>route.fulfill({json:{
+  assistantAvailable:true,chatProvider:direct?'DeepSeek':'OpenRouter',
+  transcriptionAvailable:!direct,transcriptionProvider:direct?null:'OpenRouter'
+ }}));
+ await page.goto('/assistant');
+ const draft=page.getByRole('textbox',{name:'Your instruction'});
+ await draft.fill('Add a bath.');
+ await page.getByText('Examples',{exact:true}).click();
+ await expect(page.getByText(/^DeepSeek receives/)).toBeVisible();
+ await expect(page.getByText(/OpenRouter/)).toHaveCount(0);
+ await page.screenshot({path:info.outputPath('direct.png'),fullPage:true});
+ direct=false;
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await expect(page.getByText(/^OpenRouter receives/)).toBeVisible();
+ await expect(page.getByText(/^OpenRouter transcribes/)).toBeVisible();
+ await expect(draft).toHaveValue('Add a bath.');
 });

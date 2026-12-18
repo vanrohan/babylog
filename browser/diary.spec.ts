@@ -9,11 +9,12 @@ test.beforeEach(async({request,page})=>{
  const care=await (await request.get('/api/care/2026-11-03')).json();
  for(const key of ['vitamin_d','tummy_time','face_wash'])await request.put('/api/care/2026-11-03',{data:{key,done:false,version:care[key].version}});
  await page.goto('/');
- await expect(page.getByRole('heading',{name:'Our daily diary'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Latest Care'})).toBeVisible();
  await expect(page.getByText('Loading the shared diary...')).toHaveCount(0);
  await page.getByRole('textbox',{name:'Diary date',exact:true}).fill('2026-11-03');
  await page.getByRole('button',{name:'Add an entry',exact:true}).click();
- await page.getByLabel('Breast side',{exact:true}).selectOption('left');
+ await page.getByRole('button',{name:'Left',exact:true}).click();
+ await page.locator('.entry-details summary').click();
 });
 
 test('manual entry, rename, date navigation, checks, and deletion',async({page},info)=>{
@@ -24,7 +25,7 @@ test('manual entry, rename, date navigation, checks, and deletion',async({page},
  await page.getByLabel('Pee',{exact:true}).check();
  await page.getByLabel('Poo',{exact:true}).check();
  await page.getByLabel('Temperature',{exact:true}).fill('36.7');
- await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();
  const record=page.locator('.timeline-entry');
  await expect(record).toHaveCount(1);
  await expect(record).toContainText('Walk');
@@ -54,6 +55,7 @@ test('manual entry, rename, date navigation, checks, and deletion',async({page},
  await page.getByRole('button',{name:'Delete entry',exact:true}).click();
  await page.getByRole('button',{name:'Delete entry',exact:true}).click();
  await expect(record).toHaveCount(0);
+ await expect(page.locator('.toast')).toContainText('deleted.');
 });
 
 test('running sleep spans midnight and ends on the next day',async({page})=>{
@@ -62,10 +64,10 @@ test('running sleep spans midnight and ends on the next day',async({page})=>{
  await page.getByRole('button',{name:'Sleep',exact:true}).click();
  await typeEntryTime(page,'start','2026-11-02T23:50');
  await page.getByLabel('Still in progress').check();
- await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();
  await expect(page.getByLabel('Active timers')).toContainText('Sleep in progress');
  await page.clock.fastForward(20*60_000);
- await page.getByRole('button',{name:'Next day',exact:true}).click();
+ await expect(page.getByRole('textbox',{name:'Diary date',exact:true})).toHaveValue('2026-11-03');
  await expect(page.locator('.timeline-entry')).toHaveCount(1);
  await page.getByRole('button',{name:'End now',exact:true}).click();
  await expect(page.getByLabel('Active timers')).toHaveCount(0);
@@ -75,11 +77,11 @@ test('running sleep spans midnight and ends on the next day',async({page})=>{
 test('failed save keeps the form and permits a retry',async({page})=>{
  await page.getByLabel('Notes').fill('Keep this unsaved note.');
  await page.route('**/api/entry-saves/*',route=>route.request().method()==='POST'?route.fulfill({status:503,json:{error:'The server is unavailable. Try again.'}}):route.continue());
- await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();
  await expect(page.getByRole('alert')).toContainText('save is unconfirmed');
  await expect(page.getByLabel('Notes')).toHaveValue('Keep this unsaved note.');
  await page.unroute('**/api/entry-saves/*');
- await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();
  await expect(page.locator('.timeline-entry')).toContainText('Keep this unsaved note.');
 });
 
@@ -107,7 +109,7 @@ test('proposal shows an older target and needs explicit confirmation',async({pag
 test('offline PWA shell protects the diary and does not cache the API',async({page,context})=>{
  await page.evaluate(()=>navigator.serviceWorker.ready);
  await page.reload();
- await expect(page.getByRole('heading',{name:'Our daily diary'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Latest Care'})).toBeVisible();
  await context.setOffline(true);
  await page.reload();
  await expect(page.getByRole('heading',{name:'Sign in',exact:true})).toBeVisible();
@@ -119,13 +121,13 @@ test('offline PWA shell protects the diary and does not cache the API',async({pa
   return requests.some(r=>new URL(r.url).pathname.startsWith('/api/'));
  })).toBe(false);
  await context.setOffline(false);await page.getByRole('button',{name:'Try again',exact:true}).click();
- await expect(page.getByRole('heading',{name:'Our daily diary'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Latest Care'})).toBeVisible();
 });
 
 test('stale edit preserves the form and the newer server record',async({page,request})=>{
  await typeEntryTime(page,'start','2026-11-03T10:15');
  await page.getByLabel('Notes').fill('Initial note.');
- await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();
  await page.locator('.timeline-entry').getByRole('button').click();
  await page.getByLabel('Notes').fill('Unsaved phone edit.');
  const [entry]=await (await request.get('/api/entries')).json();

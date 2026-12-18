@@ -8,12 +8,12 @@ export const test=base.extend<{signedIn:void}>({
  },{auto:true}]
 });
 
-export async function saveEntry(page:import('@playwright/test').Page,name:'Save entry'|'Save changes'='Save entry'){
+export async function saveEntry(page:import('@playwright/test').Page,name?:'Save changes'){
  const response=page.waitForResponse(response=>{
   const url=new URL(response.url());
   return url.pathname.startsWith('/api/entry-saves/')&&response.request().method()==='POST';
  });
- await page.getByRole('button',{name,exact:true}).click();
+ await page.locator('.entry-save-footer').getByRole('button',{name:name??/^(Start|Save) /}).click();
  expect((await response).ok()).toBe(true);
  await expect(page.locator('#entry-toggle')).toHaveAttribute('aria-expanded','false');
 }

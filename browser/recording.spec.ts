@@ -148,3 +148,23 @@ test('brief noise peaks in a weak recording do not bypass the low-level check',a
  await page.evaluate(()=>{(window as any).testMic.gain.gain.value=.001;});await page.waitForTimeout(1000);
  await page.getByRole('button',{name:'Stop recording',exact:true}).click();await expect(page.getByRole('alert')).toContainText('Recording level is low');expect(uploads).toBe(0);
 });
+
+test('Switching to direct chat stops capture without uploading or replacing the draft',async({page})=>{
+ let speech=true,uploads=0;
+ await page.route('**/api/config',route=>route.fulfill({json:{
+  assistantAvailable:true,transcriptionAvailable:speech,chatProvider:speech?'OpenRouter':'DeepSeek'
+ }}));
+ await page.route('**/api/transcribe',route=>{uploads++;return route.abort();});
+ await page.goto('/assistant');
+ await page.getByLabel('Your instruction').fill('Keep this draft.');
+ await page.getByRole('button',{name:'Record voice'}).click();
+ await expect(page.locator('.recording-time')).toContainText('Microphone signal detected');
+ speech=false;
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await expect(page.getByRole('alert')).toContainText('Recording stopped');
+ await expect(page.getByLabel('Play full recording')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Retry transcription'})).toHaveCount(0);
+ await expect(page.getByLabel('Your instruction')).toHaveValue('Keep this draft.');
+ expect(await page.evaluate(()=>(window as any).testMic.stream.getTracks()[0].readyState)).toBe('ended');
+ expect(uploads).toBe(0);
+});

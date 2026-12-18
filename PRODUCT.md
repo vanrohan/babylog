@@ -22,7 +22,8 @@ Household dates and times use Europe/Berlin.
 
 ## Capabilities and Constraints
 
-- Record Feeding, Sleep, Nappy change, Bath, notes, and custom activities.
+- Record Feeding, Sleep, Nappy change, Bath, Note, and custom activities.
+- Store one timestamp and free text for each new Note.
 - Store start time, optional end time, pee, poo, temperature, and notes.
 - Support Breast, Bottle, Syringe, Cup, Tube, custom feeding subtypes, and an unknown subtype.
 - Require Left, Right, or Both for new Breast feeds.
@@ -30,6 +31,8 @@ Household dates and times use Europe/Berlin.
 - Share daily tasks with add, rename, removal, and dated checks.
 - Show care patterns in Day, Week, Month, and custom ranges.
 - Preserve drafts during failed saves, form closing, and navigation.
+- Keep a new draft while a caregiver edits a saved record.
+- Open Feeding, Sleep, or Nappy change directly from the selected date.
 - Keep manual entry available when Assistant fails.
 - Require human confirmation before every Assistant change.
 - Show recorded care without medical advice, predictions, or inferred missing care.
@@ -38,11 +41,12 @@ Latest Care shows elapsed time since Feeding and Nappy starts.
 Daily task defaults are Vitamin D, Tummy time, and Face wash.
 Elapsed times use the latest past start, independent of the selected diary date.
 Exact start timestamps remain available in a disclosure.
-Assistant supports typed instructions and recording through OpenRouter.
+Assistant accepts typed instructions through DeepSeek or OpenRouter. Only OpenRouter supports recording in production.
 
 ## Brand Commitments
 
-Use the Babylog name, system fonts, white surfaces, and violet accent.
+Use the Babylog name, system fonts, and violet accent.
+Follow the device theme. Use white surfaces in light mode and dark surfaces in dark mode.
 Use short English labels and compact grouped controls.
 
 ## Interface

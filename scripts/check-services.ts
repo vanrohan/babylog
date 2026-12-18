@@ -5,7 +5,7 @@ import {createTestDiary,testAuth} from '../tests/test-diary.ts';
 import {createApp} from '../src/server/app.ts';
 import {config} from './lib/check-settings.ts';
 
-assert(config.openrouterApiKey,'Set OPENROUTER_API_KEY for the real service check.');
+assert(config.deepseekApiKey||config.openrouterApiKey,'Set DEEPSEEK_API_KEY or OPENROUTER_API_KEY for the real service check.');
 assert(config.sttUrl&&config.ttsUrl,'Set STT_URL and TTS_URL for the speech service check.');
 const diary=await createTestDiary();
 const {store}=diary;

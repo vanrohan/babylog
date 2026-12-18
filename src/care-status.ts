@@ -7,5 +7,5 @@ export function latestCareStart(entries:Entry[],activity:string,now:number){
 }
 export function elapsedCareTime(startAt:string,now:number){
  const minutes=Math.max(0,Math.floor((now-Date.parse(startAt))/60_000));
- return `${Math.floor(minutes/60)}h ${minutes%60}m`;
+ return minutes<60?minutes+' min':`${Math.floor(minutes/60)}h ${minutes%60}m`;
 }

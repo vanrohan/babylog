@@ -40,7 +40,7 @@ test('Postgres preserves exact timestamps and undo state across a store restart'
 
 test('Postgres concurrent device edits accept one version and retain the winning record',enabled,async t=>{
  const {store,peer}=await diary(t);
- const entry=await store.createEntry({activity:'note',startAt:at(10)});
+ const entry=await store.createEntry({activity:'note',startAt:at(10),notes:'Care observation.'});
  const results=await Promise.allSettled([store.updateEntry(entry.id,{...entry,notes:'First device.'},entry.version),peer.updateEntry(entry.id,{...entry,notes:'Second device.'},entry.version)]);
  assert.equal(results.filter(result=>result.status==='fulfilled').length,1);
  const failure=results.find(result=>result.status==='rejected');assert.ok(failure&&failure.status==='rejected');assert.match(failure.reason.message,/changed/);
@@ -99,11 +99,11 @@ test('Postgres stale sleep preview rejects without partial care writes',enabled,
 
 test('Postgres failed batch confirmation restores prior operations and proposal state',enabled,async t=>{
  const {store}=await diary(t);const task=await store.createCareTask({label:'Air out room'});
- const proposal=await store.propose([{type:'create_entry',entry:{activity:'note',startAt:at(9)}},{type:'set_care',day:'2026-11-13',key:task.key,done:true,version:0}],'Care.');
+ const proposal=await store.propose([{type:'create_entry',entry:{activity:'note',startAt:at(9),notes:'Care observation.'}},{type:'set_care',day:'2026-11-13',key:task.key,done:true,version:0}],'Care.');
  await store.removeCareTask(task.key,task.version);
  await assert.rejects(store.confirm(proposal.id),/removed/);
  assert.equal((await store.listEntries()).length,0);assert.equal((await store.getProposal(proposal.id)).status,'pending');
- const recovery=await store.createEntry({activity:'note',startAt:at(10)});assert.equal(recovery.version,1);
+ const recovery=await store.createEntry({activity:'note',startAt:at(10),notes:'Care observation.'});assert.equal(recovery.version,1);
 });
 
 test('Postgres failed automatic sleep changes roll back entries and source state',enabled,async t=>{

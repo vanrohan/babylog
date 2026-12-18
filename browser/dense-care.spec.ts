@@ -2,6 +2,100 @@ import {test,expect} from './test.ts';
 import {typeEntryTime} from './entry-time-helpers.ts';
 test.use({serviceWorkers:'block'});
 
+test('Latest Care shows the side of the feed beside its elapsed time',async({page,request})=>{
+ for(const entry of await (await request.get('/api/entries')).json())await request.delete('/api/entries/'+entry.id,{data:{version:entry.version}});
+ await page.clock.install({time:new Date('2026-11-14T12:00:00Z')});
+ for(const [side,hour] of [['left','08'],['right','09'],['both','10'],[null,'11']] as const){
+  expect((await request.post('/api/entries',{data:{activity:'feeding',feedingType:side?'Breast':'Bottle',breastSide:side,startAt:`2026-11-14T${hour}:00:00Z`}})).ok()).toBe(true);
+  if(hour==='08')await page.goto('/');
+  else await page.clock.fastForward(10_000);
+  const latest=page.getByRole('region',{name:'Latest Care',exact:true});
+  const name=side?`Feeding (${side})`:'Feeding';
+  await expect(latest.getByRole('heading',{name,exact:true})).toBeVisible();
+  await expect(latest.locator('summary').first()).toHaveAccessibleName(`${name}: ${12-Number(hour)}h 0m ago. Show details`);
+ }
+});
+
+test('daily checks show missed dates by task and retain history after rename',async({page,request},info)=>{
+ const tasks=[];
+ try{
+  for(const label of ['Wash bottle parts','Go for a walk','Read a short story']){
+   const response=await request.post('/api/care-tasks',{data:{label}});
+   expect(response.ok()).toBe(true);
+   tasks.push(await response.json());
+  }
+  const [missed,yesterday,never]=tasks;
+  const name='Wash the small bottle parts in the kitchen';
+  for(const [task,day] of [[missed,'2026-03-26'],[missed,'2026-03-28'],[yesterday,'2026-03-29'],[never,'2026-03-31']]){
+   expect((await request.put('/api/care/'+day,{data:{key:task.key,done:true,version:0}})).ok()).toBe(true);
+  }
+  const renamed=await request.put('/api/care-tasks/'+missed.key,{data:{label:name,version:missed.version}});
+  expect(renamed.ok()).toBe(true);
+  tasks[0]=await renamed.json();
+  await page.clock.install({time:new Date('2026-03-30T12:00:00Z')});
+  await page.setViewportSize({width:320,height:640});
+  await page.goto('/');
+  const group=page.getByRole('group',{name:'Daily checks for 2026-03-30',exact:true});
+  const check=group.getByRole('checkbox',{name,exact:true});
+  await expect(check).toBeEnabled();
+  await expect(check).toHaveAccessibleDescription('(2 days ago)');
+  await expect(group.getByText('(2 days ago)',{exact:true})).toBeVisible();
+  for(const task of [yesterday,never])await expect(group.getByRole('checkbox',{name:task.label,exact:true})).toHaveAccessibleDescription('');
+  expect((await check.locator('..').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:info.outputPath('daily-check-gap.png')});
+
+  await page.route('**/api/care/2026-03-30',route=>route.request().method()==='PUT'?route.fulfill({status:503,json:{error:'Save failed.'}}):route.continue());
+  await check.click();
+  await expect(group.locator('.daily-check-status')).toHaveText('');
+  await expect(page.locator('.daily-check-error')).toHaveText('Save failed.');
+  await expect(check).toHaveAccessibleDescription('(2 days ago)');
+  await page.unroute('**/api/care/2026-03-30');
+
+  await check.click();
+  await expect(check).toBeEnabled();
+  await expect(check).toBeChecked();
+  await expect(check).toHaveAccessibleDescription('');
+  await check.click();
+  await expect(check).toBeEnabled();
+  await expect(check).toHaveAccessibleDescription('(2 days ago)');
+
+  expect((await request.put('/api/care/2026-03-28',{data:{key:missed.key,done:false,version:1}})).ok()).toBe(true);
+  await page.clock.fastForward(10_000);
+  await expect(check).toHaveAccessibleDescription('(4 days ago)');
+  await page.getByRole('button',{name:'Previous day',exact:true}).click();
+  const previous=page.getByRole('group',{name:'Daily checks for 2026-03-29',exact:true});
+  const previousCheck=previous.getByRole('checkbox',{name,exact:true});
+  await expect(previousCheck).toHaveAccessibleDescription('(3 days ago)');
+  let releaseSave!:()=>void;
+  const saving=new Promise<void>(resolve=>{releaseSave=resolve;});
+  let releaseRead!:()=>void;
+  const reading=new Promise<void>(resolve=>{releaseRead=resolve;});
+  await page.route('**/api/care/2026-03-29',async route=>{
+   if(route.request().method()==='PUT')await saving;
+   await route.continue();
+  });
+  try{
+   await previousCheck.click();
+   await expect(previous.locator('.daily-check-status')).toContainText('Saving daily check');
+   const dayRead=page.waitForResponse(response=>response.url().endsWith('/api/care/2026-03-30'));
+   await page.getByRole('button',{name:'Next day',exact:true}).click();
+   await dayRead;
+   await expect(check).toHaveAccessibleDescription('(4 days ago)');
+   await page.route('**/api/care/2026-03-30',async route=>{await reading;await route.continue();});
+   const refreshRead=page.waitForRequest(request=>request.url().endsWith('/api/care/2026-03-30'));
+   releaseSave();
+   await refreshRead;
+   await expect(check).toBeDisabled();
+   await expect(group.locator('.daily-check-status')).toHaveText('Loading daily checks...');
+  }finally{releaseSave();releaseRead();}
+  await expect(check).toBeEnabled();
+  await expect(check).toHaveAccessibleDescription('');
+ }finally{
+  for(const task of tasks)expect((await request.delete('/api/care-tasks/'+task.key,{data:{version:task.version}})).ok()).toBe(true);
+ }
+});
+
 test('daily checks and log times stay grouped across screen sizes',async({page,request},info)=>{
  for(const entry of await (await request.get('/api/entries')).json())await request.delete('/api/entries/'+entry.id,{data:{version:entry.version}});
  await page.clock.setFixedTime(new Date('2026-11-14T12:00:00Z'));
@@ -18,7 +112,7 @@ test('daily checks and log times stay grouped across screen sizes',async({page,r
  await page.reload();await expect(page.getByText(task.label,{exact:true})).toBeVisible();
  for(const width of [320,820]){
   await page.setViewportSize({width,height:1000});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  expect((await page.getByText(task.label,{exact:true}).locator('..').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect((await page.getByRole('checkbox',{name:task.label,exact:true}).locator('..').boundingBox())!.height).toBeGreaterThanOrEqual(44);
  }
  await request.delete('/api/care-tasks/'+task.key,{data:{version:task.version}});
  await page.setViewportSize(info.project.use.viewport!);
@@ -65,7 +159,7 @@ test('saving a timed bath splits sleep and refreshes the time log',async({page,r
  await page.goto('/');await page.getByRole('textbox',{name:'Diary date',exact:true}).fill('2026-11-14');
  await page.getByRole('button',{name:'Add an entry',exact:true}).click();await page.getByRole('button',{name:'Bath',exact:true}).click();
  await typeEntryTime(page,'start','2026-11-14T02:00');await typeEntryTime(page,'end','2026-11-14T03:00');
- await page.getByRole('button',{name:'Save entry',exact:true}).click();await expect(page.locator('.timeline-entry')).toHaveCount(3);
+ await page.locator('.entry-save-footer .save-button').click();await expect(page.locator('.timeline-entry')).toHaveCount(3);
  await expect(page.locator('.timeline-entry').filter({hasText:'Sleep'})).toContainText(['03:00 - 06:00','01:00 - 02:00']);
  const entries=await (await request.get('/api/entries')).json();expect(entries.filter((entry:any)=>entry.activity==='sleep').map((entry:any)=>[entry.startAt,entry.endAt])).toEqual([['2026-11-14T02:00:00.000Z','2026-11-14T05:00:00.000Z'],['2026-11-14T00:00:00.000Z','2026-11-14T01:00:00.000Z']]);
 });
@@ -76,7 +170,7 @@ test('a bath without End stops sleep and adding End resumes it',async({page,requ
  await request.post('/api/entries',{data:{activity:'sleep',startAt:'2026-11-14T00:00:00Z',endAt:'2026-11-14T05:00:00Z'}});
  await page.goto('/');await page.getByRole('textbox',{name:'Diary date',exact:true}).fill('2026-11-14');
  await page.getByRole('button',{name:'Add an entry',exact:true}).click();await page.getByRole('button',{name:'Bath',exact:true}).click();
- await typeEntryTime(page,'start','2026-11-14T02:00');await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await typeEntryTime(page,'start','2026-11-14T02:00');await page.locator('.entry-save-footer .save-button').click();
  await expect(page.locator('.timeline-entry')).toHaveCount(2);await expect(page.locator('.timeline-entry').filter({hasText:'Sleep'})).toContainText('01:00 - 02:00');
  await page.getByRole('button',{name:'Edit Bath at 02:00',exact:true}).click();await typeEntryTime(page,'end','2026-11-14T03:00');
  await page.getByRole('button',{name:'Save changes',exact:true}).click();await expect(page.locator('.timeline-entry')).toHaveCount(3);

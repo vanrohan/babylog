@@ -1,6 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import { createApp } from '../src/server/app.ts';
 import { PostgresStore as Store } from '../src/server/postgres-store.ts';
 import {testStore, testAuth} from './postgres-fixture.ts';
@@ -113,6 +114,45 @@ test('HTTP validation rejects invalid dates and data without changing records', 
     assert.equal(health.response.headers.get('x-content-type-options'), 'nosniff');
     assert.equal((await request('/missing')).response.status, 404);
 });
+test('Note writes require text and one timestamp, and leave sleep active', async (t) => {
+    const { store, request } = await fixture(t);
+    const sleep = await store.createEntry({ activity: 'sleep', startAt: '2026-11-03T11:00:00Z' });
+    const note = { activity: 'note', startAt: '2026-11-03T12:00:17.123Z', notes: '  Heard a noise.\nSettled again.  ' };
+    const path = '/entry-saves/' + randomUUID();
+    for (const invalid of [{ notes: ' \n ' }, { endAt: '2026-11-03T12:10:00Z' }, { status: 'active' }, { pee: true }, { temperature: 36.7 }]) {
+        assert.equal((await request(path, 'POST', { entry: { ...note, ...invalid } })).response.status, 400);
+    }
+    assert.deepEqual(await store.listEntries(), [sleep]);
+    await assert.rejects(store.propose([{ type: 'create_entry', entry: { ...note, notes: '' } }], 'Add a note.'), /Enter a note/);
+    const saved = await request(path, 'POST', { entry: note });
+    assert.equal(saved.response.ok, true);
+    assert.equal(saved.data.notes, note.notes);
+    assert.equal(saved.data.startAt, note.startAt);
+    assert.equal(saved.data.endAt, null);
+    assert.deepEqual((await request(path, 'POST', { entry: note })).data, saved.data);
+    const proposal = await store.propose([{ type: 'create_entry', entry: note }], 'Add a note.');
+    assert.equal((await request('/proposals/' + proposal.id + '/confirm', 'POST')).response.ok, true);
+    assert.deepEqual(await store.getEntry(sleep.id), sleep);
+    assert.equal((await store.listEntries()).filter(entry => entry.activity === 'note' && entry.notes === note.notes).length, 2);
+});
+
+test('Editing and undo retain fields from older Notes', async (t) => {
+    const { store, request } = await fixture(t);
+    const other = await store.createEntry({ ...entry, activity: 'Walk', notes: '', endAt: '2026-11-03T12:10:00Z' });
+    await store.database.query("UPDATE entries SET activity='note' WHERE id=$1", [other.id]);
+    const old = await store.getEntry(other.id);
+    const updated = await request('/entries/' + old.id, 'PUT', { ...old, notes: 'Updated legacy note.' });
+    assert.equal(updated.response.status, 200);
+    assert.equal(updated.data.endAt, old.endAt);
+    assert.equal(updated.data.pee, true);
+    const { undo } = (await request('/entries/' + old.id + '/undo')).data;
+    const restored = await request('/entries/' + old.id + '/undo', 'POST', { undoId: undo.id });
+    assert.equal(restored.response.status, 200);
+    assert.equal(restored.data.notes, '');
+    assert.equal(restored.data.endAt, old.endAt);
+    assert.equal(restored.data.pee, true);
+});
+
 test('daily checks use independent dates and versions across HTTP clients', async (t) => {
     const { request } = await fixture(t);
     assert.deepEqual((await request('/care/2026-11-03')).data, { vitamin_d: { done: false, version: 0 }, cord: { done: false, version: 0 }, tummy_time: { done: false, version: 0 }, face_wash: { done: false, version: 0 } });
@@ -146,7 +186,7 @@ test('stale Pi batches roll back entries and daily checks through HTTP', async (
     const { store, request } = await fixture(t);
     const a = (await store.createEntry(entry));
     const proposal = (await store.propose([
-        { type: 'create_entry', entry: { ...entry, activity: 'note' } },
+        { type: 'create_entry', entry: { ...entry, activity: 'note', pee: false } },
         { type: 'set_care', day: '2026-11-03', key: 'tummy_time', done: true, version: 0 },
         { type: 'delete_entry', id: a.id, version: a.version }
     ], 'Add a note, mark care, and delete an entry.'));
@@ -276,7 +316,7 @@ test('stale daily care rolls back earlier Pi batch operations', async (t) => {
     const original = (await store.createEntry(entry));
     const proposal = (await store.propose([
         { type: 'delete_entry', id: original.id, version: original.version },
-        { type: 'create_entry', entry: { ...entry, activity: 'note' } },
+        { type: 'create_entry', entry: { ...entry, activity: 'note', pee: false } },
         { type: 'set_care', day: '2026-11-03', key: 'tummy_time', done: true, version: 0 }
     ], 'Delete, add, and check care.'));
     (await store.setCare('2026-11-03', 'tummy_time', true, 0));
@@ -363,7 +403,7 @@ test('retired Siri URLs return 404 without inference, credentials, or diary chan
     const services = { ...defaults, assist: async (): Promise<AssistantReply> => { throw Error('Inference must not run.'); } };
     const { request, store, base, authenticatedFetch } = await fixture(t, services);
     const saved = (await store.createEntry(entry));
-    for (const path of ['/siri/entry', '/siri/setup', '/siri/shortcut/rohan-iphone', '/siri/shortcut/maria-iphone', '/siri/shortcut/ipad']) {
+    for (const path of ['/siri/entry', '/siri/setup', '/siri/shortcut/first-iphone', '/siri/shortcut/second-iphone', '/siri/shortcut/ipad']) {
         for (const method of ['GET', 'POST']) {
             const result = await request(path, method, method === 'GET' ? undefined : { requestId: '00000000-0000-4000-8000-000000000001', command: 'Add a nappy now.' });
             assert.equal(result.response.status, 404);
@@ -385,13 +425,14 @@ test('Tummy time and Face wash have independent versions, dates, exports, and co
         assert.equal(saved.response.status, 200);
         assert.deepEqual(saved.data, { done: true, version: 1 });
         assert.equal((await request('/care/2026-11-03', 'PUT', { key, done: false, version: 0 })).response.status, 409);
-        assert.deepEqual((await request('/care/2026-11-04')).data[key], { done: false, version: 0 });
+        assert.deepEqual((await request('/care/2026-11-04')).data[key], { done: false, version: 0, previousDoneDay: '2026-11-03' });
     }
     const proposal = (await store.propose([{ type: 'set_care', day: '2026-11-03', key: 'tummy_time', done: false, version: 1 }, { type: 'set_care', day: '2026-11-03', key: 'face_wash', done: false, version: 1 }], 'Clear both checks.'));
     assert.equal((await store.getCare('2026-11-03')).face_wash.done, true);
     assert.equal((await request('/proposals/' + proposal.id + '/confirm', 'POST', {})).response.status, 200);
     assert.deepEqual((await store.getCare('2026-11-03')).tummy_time, { done: false, version: 2 });
     assert.deepEqual((await store.getCare('2026-11-03')).face_wash, { done: false, version: 2 });
+    assert.deepEqual((await request('/care/2026-11-04')).data.face_wash, { done: false, version: 0 });
     assert.equal((await store.getCare('2026-11-03')).vitamin_d.version, 0);
     assert.equal((await store.getCare('2026-11-03')).cord.version, 0);
     assert.equal((await request('/care/2026-11-03', 'PUT', { key: 'unknown_check', done: true, version: 0 })).response.status, 404);
@@ -495,4 +536,24 @@ test('closing a transcription request aborts its provider work',async t=>{
  const pending=authenticatedFetch(base+'/api/transcribe',{method:'POST',body:form,signal:controller.signal});
  const rejected=assert.rejects(pending,error=>(error as Error).name==='AbortError');await received;controller.abort();await rejected;
  await aborted;
+});
+
+test('Direct chat discloses the provider and hides both keys',async t=>{
+    const {request}=await fixture(t);
+    const previous={...config};
+    t.after(()=>{Object.assign(config,previous);});
+    Object.assign(config,{deepseekApiKey:'private-direct-key',openrouterApiKey:'private-router-key',sttUrl:'',sttModel:'speech'});
+    const {data}=await request('/config');
+    assert.equal(data.chatProvider,'DeepSeek');
+    assert.equal(data.model,'deepseek-flash');
+    assert.equal(data.assistantAvailable,true);
+    assert.equal(data.transcriptionAvailable,false);
+    assert.equal(data.transcriptionProvider,null);
+    assert.doesNotMatch(JSON.stringify(data),/private-direct-key|private-router-key/);
+    assert.equal((await request('/transcribe','POST',{})).response.status,503);
+    config.deepseekApiKey=' ';
+    const router=(await request('/config')).data;
+    assert.equal(router.chatProvider,'OpenRouter');
+    assert.equal(router.transcriptionAvailable,true);
+    assert.equal(router.transcriptionProvider,'OpenRouter');
 });

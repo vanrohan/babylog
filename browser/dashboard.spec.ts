@@ -33,8 +33,8 @@ test('week patterns show totals and drill into exact source records',async({page
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.getByRole('button',{name:/^2026-11-03: 8 entries/}).click();
  await expect(page.getByRole('button',{name:'Day',exact:true})).toHaveAttribute('aria-pressed','true');
- await expect(page.getByRole('region',{name:'Day entries'})).toContainText('Pee: 2');
- await expect(page.getByRole('region',{name:'Day entries'})).toContainText('Poo: 1');
+ await expect(page.getByLabel('Range totals').locator('dl > div').filter({hasText:'Pee'}).locator('dd')).toHaveText('2');
+ await expect(page.getByLabel('Range totals').locator('dl > div').filter({hasText:'Poo'}).locator('dd')).toHaveText('1');
  await page.getByRole('button',{name:/^Sleep 01:00/}).click();
  await expect(page.getByRole('article',{name:'Entry details'})).toContainText('Duration: 5h 0m');
  await page.evaluate(()=>window.scrollTo(0,0));
@@ -45,7 +45,7 @@ test('week patterns show totals and drill into exact source records',async({page
  await page.getByRole('button',{name:'Edit in time log',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Edit entry',exact:true})).toBeVisible();
  await expect(page.getByLabel('Notes')).toHaveValue('Evening feed.');
- await page.getByLabel('Breast side',{exact:true}).selectOption('left');
+ await page.getByRole('button',{name:'Left',exact:true}).click();
  await page.getByLabel('Notes').fill('Edited from dashboard.');
  await page.getByRole('button',{name:'Save changes',exact:true}).click();
  await expect(page.locator('.timeline-entry')).toContainText(['Edited from dashboard.']);
@@ -93,12 +93,13 @@ test('month and custom ranges preserve timing and validate dates',async({page},i
 test('empty ranges and return navigation keep an unsaved manual form',async({page})=>{
  await page.goto('/');
  await page.getByRole('button',{name:'Add an entry',exact:true}).click();
+ await page.locator('.entry-details summary').click();
  await page.getByLabel('Notes').fill('Keep this draft.');
  await page.getByRole('button',{name:'Dashboard',exact:true}).click();
  await page.getByLabel('Dashboard date').fill('2020-01-01');
  await expect(page.getByRole('heading',{name:'No entries in this range'})).toBeVisible();
  await expect(page.getByRole('region',{name:'Care timeline'}).getByRole('button')).toHaveCount(7);
- await page.getByRole('button',{name:'Add an entry',exact:true}).click();
+ await page.getByRole('button',{name:'Resume draft',exact:true}).click();
  await expect(page.getByLabel('Notes')).toHaveValue('Keep this draft.');
  await page.goBack();
  await expect(page.getByRole('heading',{name:'Care patterns'})).toBeVisible();

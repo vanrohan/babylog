@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {assist} from '../src/server/assistant.ts';
 import {createTestDiary} from '../tests/test-diary.ts';
 import {config} from './lib/check-settings.ts';
-assert(config.openrouterApiKey,'Set OPENROUTER_API_KEY for the real service check.');
+assert(config.deepseekApiKey||config.openrouterApiKey,'Set DEEPSEEK_API_KEY or OPENROUTER_API_KEY for the real service check.');
 const diary=await createTestDiary();
 const {store}=diary;
 try{

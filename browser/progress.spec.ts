@@ -5,9 +5,10 @@ test.beforeEach(async({page,request})=>{
  for(const entry of await (await request.get('/api/entries')).json())await request.delete('/api/entries/'+entry.id,{data:{version:entry.version}});
  await page.clock.setFixedTime(new Date('2026-11-17T12:00:17.123Z'));
  await page.goto('/');await page.getByRole('button',{name:'Add an entry',exact:true}).click();
+ await page.locator('.entry-details summary').click();
 });
 for(const activity of ['Feeding','Sleep'])test(`${activity} progress controls end-time visibility and saves active records`,async({page,request},info)=>{
- await page.getByRole('button',{name:activity,exact:true}).click();if(activity==='Feeding')await page.getByLabel('Breast side',{exact:true}).selectOption('left');
+ await page.getByRole('button',{name:activity,exact:true}).click();if(activity==='Feeding')await page.getByRole('button',{name:'Left',exact:true}).click();
  const progress=page.getByLabel('Still in progress',{exact:true}),end=page.getByRole('region',{name:'End time',exact:true});
  await expect(progress).toBeChecked();await expect(end).toBeHidden();
  expect(await progress.evaluate(element=>element.closest('.entry-time-section'))).toBeNull();
@@ -34,11 +35,11 @@ test('progress choice and completed end survive failure, closing, and navigation
  await page.getByRole('button',{name:'Sleep',exact:true}).click();await page.getByLabel('Notes').fill('Keep the draft.');
  await typeEntryTime(page,'end','2026-11-17T13:30');
  await page.route('**/api/entry-saves/*',route=>route.request().method()==='POST'?route.fulfill({status:503,json:{error:'Try again.'}}):route.continue());
- await page.getByRole('button',{name:'Save entry',exact:true}).click();await expect(page.getByRole('alert')).toContainText('save is unconfirmed');
- await page.getByRole('button',{name:'Hide entry form',exact:true}).click();await page.getByRole('button',{name:'Add an entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();await expect(page.getByRole('alert')).toContainText('save is unconfirmed');
+ await page.getByRole('button',{name:'Hide entry form',exact:true}).click();await page.getByRole('button',{name:'Resume draft',exact:true}).click();
  await page.getByRole('button',{name:'Dashboard',exact:true}).click();await page.getByRole('button',{name:'Time log',exact:true}).click();
  await expect(page.getByLabel('Still in progress')).not.toBeChecked();await expectEndTime(page,'2026-11-17T13:30');await expect(page.getByLabel('Notes')).toHaveValue('Keep the draft.');
- await page.getByLabel('Still in progress').check();await page.getByRole('button',{name:'Hide entry form',exact:true}).click();await page.getByRole('button',{name:'Add an entry',exact:true}).click();await expect(page.getByLabel('Still in progress')).toBeChecked();await expect(page.getByRole('region',{name:'End time',exact:true})).toBeHidden();
+ await page.getByLabel('Still in progress').check();await page.getByRole('button',{name:'Hide entry form',exact:true}).click();await page.getByRole('button',{name:'Resume draft',exact:true}).click();await expect(page.getByLabel('Still in progress')).toBeChecked();await expect(page.getByRole('region',{name:'End time',exact:true})).toBeHidden();
 });
 
 test('non-timer activities keep optional ends without a progress checkbox',async({page,request})=>{

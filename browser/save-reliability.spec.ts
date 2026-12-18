@@ -6,7 +6,7 @@ const savedTime='2026-11-19T12:23:17.123Z';
 const gate=()=>{let release!:()=>void;const promise=new Promise<void>(resolve=>{release=resolve;});return {promise,release};};
 async function openDraft(page:Page){
  await page.goto('/');await page.getByRole('button',{name:'Add an entry',exact:true}).click();
- await page.getByRole('button',{name:'Nappy change',exact:true}).click();await page.getByLabel('Notes').fill('Keep this exact draft.');
+ await page.getByRole('button',{name:'Nappy change',exact:true}).click();await page.locator('.entry-details summary').click();await page.getByLabel('Notes').fill('Keep this exact draft.');
 }
 async function expectBusy(button:Locator){
  await expect(button).toBeDisabled();await expect(button).toHaveAttribute('aria-busy','true');
@@ -25,7 +25,7 @@ test('a lost save response retries once without duplicate records and keeps one 
   if(keys.length===1){await route.fetch();await route.abort();return;}
   await waiting.promise;await route.continue();
  });
- await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();
  await expect.poll(()=>keys.length).toBe(2);const save=page.getByRole('button',{name:'Saving...',exact:true});
  await expectBusy(save);await expect(page.getByLabel('Notes')).toHaveValue('Keep this exact draft.');
  await expect(page.getByLabel('Notes')).toBeDisabled();await expect(page.locator('#manual-entry .button-spinner')).toHaveCount(1);
@@ -38,16 +38,27 @@ test('a lost save response retries once without duplicate records and keeps one 
  await saveEntry(page);expect(keys[2]).not.toBe(keys[0]);expect(await (await request.get('/api/entries')).json()).toHaveLength(2);
 });
 
-test('an exhausted save retains its key through closing, navigation, and manual retry',async({page})=>{
- await openDraft(page);const keys:string[]=[];
- await page.route('**/api/entry-saves/*',async route=>{keys.push(route.request().url());if(keys.length<=2)await route.abort();else await route.continue();});
- await page.getByRole('button',{name:'Save entry',exact:true}).click();
+test('an exhausted save retains its key through closing, navigation, and manual retry',async({page,request})=>{
+ await request.post('/api/entries',{data:{activity:'bath',startAt:savedTime,notes:'Before edit'}});
+ await openDraft(page);const keys:string[]=[],bodies:string[]=[];
+ await page.route('**/api/entry-saves/*',async route=>{
+  if(route.request().postDataJSON().id)return route.continue();
+  keys.push(route.request().url());bodies.push(route.request().postData()!);
+  if(keys.length<=2)await route.abort();else await route.continue();
+ });
+ await page.locator('.entry-save-footer .save-button').click();
  await expect(page.getByRole('alert')).toContainText('save is unconfirmed');
- const save=page.getByRole('button',{name:'Save entry',exact:true});await expect(save).toBeEnabled();await expect(save).toHaveAttribute('aria-busy','false');
+ const save=page.locator('.entry-save-footer .save-button');await expect(save).toBeEnabled();await expect(save).toHaveAttribute('aria-busy','false');
  await page.getByRole('button',{name:'Hide entry form',exact:true}).click();
  await page.getByRole('button',{name:'Dashboard',exact:true}).click();await page.getByRole('button',{name:'Time log',exact:true}).click();
- await page.getByRole('button',{name:'Add an entry',exact:true}).click();await expect(page.getByLabel('Notes')).toHaveValue('Keep this exact draft.');
- await saveEntry(page);expect(keys).toHaveLength(3);expect(new Set(keys).size).toBe(1);
+ await page.getByRole('button',{name:'Edit Bath at 13:23'}).click();
+ await page.getByLabel('Notes').fill('After edit');
+ await saveEntry(page,'Save changes');
+ await page.getByRole('button',{name:'Resume draft',exact:true}).click();await expect(page.getByLabel('Notes')).toHaveValue('Keep this exact draft.');
+ await expect(page.getByRole('alert')).toContainText('save is unconfirmed');
+ await saveEntry(page);expect(keys).toHaveLength(3);expect(new Set(keys).size).toBe(1);expect(new Set(bodies).size).toBe(1);
+ const records=await (await request.get('/api/entries')).json();
+ expect(records.map((entry:{notes:string})=>entry.notes).sort()).toEqual(['After edit','Keep this exact draft.']);
 });
 
 test('editing an unconfirmed committed draft cannot create a duplicate',async({page,request})=>{
@@ -56,8 +67,8 @@ test('editing an unconfirmed committed draft cannot create a duplicate',async({p
   attempts++;keys.push(route.request().url());if(attempts===1){await route.fetch();await route.abort();}
   else if(attempts===2)await route.abort();else await route.continue();
  });
- await page.getByRole('button',{name:'Save entry',exact:true}).click();await expect(page.getByRole('alert')).toContainText('save is unconfirmed');
- await page.getByLabel('Notes').fill('Changed after the lost response.');await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();await expect(page.getByRole('alert')).toContainText('save is unconfirmed');
+ await page.getByLabel('Notes').fill('Changed after the lost response.');await page.locator('.entry-save-footer .save-button').click();
  await expect(page.getByRole('alert')).toContainText('already completed with different values');
  await expect(page.getByLabel('Notes')).toHaveValue('Changed after the lost response.');
  const [entry]=await (await request.get('/api/entries')).json();expect(entry.notes).toBe('Keep this exact draft.');
@@ -143,7 +154,7 @@ test('Assistant buttons show a spinner only on the active action',async({page})=
 test('reduced motion keeps a static pending indicator',async({page})=>{
  await page.emulateMedia({reducedMotion:'reduce'});await openDraft(page);const waiting=gate();
  await page.route('**/api/entry-saves/*',async route=>{await waiting.promise;await route.continue();});
- await page.getByRole('button',{name:'Save entry',exact:true}).click();const save=page.getByRole('button',{name:'Saving...',exact:true});
+ await page.locator('.entry-save-footer .save-button').click();const save=page.getByRole('button',{name:'Saving...',exact:true});
  await expectBusy(save);await expect(save.locator('.button-spinner')).toHaveCSS('animation-name','none');
  waiting.release();await expect(page.locator('#entry-toggle')).toHaveAttribute('aria-expanded','false');
 });
@@ -151,7 +162,7 @@ test('reduced motion keeps a static pending indicator',async({page})=>{
 test('a pending save locks other entry selections and date changes',async({page,request})=>{
  await request.post('/api/entries',{data:{activity:'bath',startAt:savedTime}});await openDraft(page);
  const waiting=gate();await page.route('**/api/entry-saves/*',async route=>{await waiting.promise;await route.continue();});
- await page.getByRole('button',{name:'Save entry',exact:true}).click();await expectBusy(page.getByRole('button',{name:'Saving...',exact:true}));
+ await page.locator('.entry-save-footer .save-button').click();await expectBusy(page.getByRole('button',{name:'Saving...',exact:true}));
  await expect(page.locator('.timeline-entry').getByRole('button')).toBeDisabled();
  await expect(page.getByRole('button',{name:'Next day',exact:true})).toBeDisabled();await expect(page.getByRole('textbox',{name:'Diary date',exact:true})).toBeDisabled();
  waiting.release();await expect(page.locator('#entry-toggle')).toHaveAttribute('aria-expanded','false');

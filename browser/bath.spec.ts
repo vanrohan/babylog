@@ -11,8 +11,9 @@ test('bath entry supports editing, dashboard filtering, and activity rename',asy
  await expect(page.getByLabel('Still in progress')).toHaveCount(0);
  await typeEntryTime(page,'start','2026-11-03T15:00');
  await typeEntryTime(page,'end','2026-11-03T15:20');
+ await page.locator('.entry-details summary').click();
  await page.getByLabel('Notes').fill('Evening bath.');
- await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();
  await expect(page.locator('.timeline-entry')).toContainText('Bath');
  await page.getByLabel('Filter activities').selectOption('bath');
  await page.getByRole('button',{name:'Edit Bath at 15:00',exact:true}).click();

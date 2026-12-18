@@ -7,6 +7,7 @@ test.beforeEach(async({page,request})=>{
  for(const entry of await (await request.get('/api/entries')).json())await request.delete('/api/entries/'+entry.id,{data:{version:entry.version}});
  await page.clock.setFixedTime(new Date('2026-11-11T12:30:17.123Z'));
  await page.goto('/');await page.getByRole('button',{name:'Add an entry',exact:true}).click();await page.getByRole('button',{name:'Sleep',exact:true}).click();
+ await page.locator('.entry-details summary').click();
 });
 
 test('rollers update hours and minutes directly with yesterday and no calendar or confirmation',async({page,request})=>{
@@ -41,7 +42,7 @@ test('save preserves visible hour and minute selections for both endpoints',asyn
  for(const [name,target] of [['Start hour',10],['Start minute',42],['End hour',12],['End minute',55]] as const){
   const wheel=page.getByRole('listbox',{name,exact:true});await wheel.focus();await page.keyboard.press('Home');for(let i=0;i<target;i++)await page.keyboard.press('ArrowDown');
  }
- await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.locator('.entry-save-footer .save-button').click();
  await expect(page.locator('#entry-toggle')).toHaveAttribute('aria-expanded','false');
  const [entry]=await (await request.get('/api/entries')).json();expect(entry.startAt).toBe('2026-11-11T09:42:00.000Z');expect(entry.endAt).toBe('2026-11-11T11:55:00.000Z');
 });
@@ -53,16 +54,16 @@ test('optional end copies Start and old exact timestamps survive untouched wheel
  await page.getByRole('button',{name:'Clear end time',exact:true}).click();await expect(page.getByRole('listbox',{name:'End minute',exact:true})).toHaveCount(0);
  await page.getByLabel('Still in progress').check();await expect(page.getByRole('region',{name:'End time',exact:true})).toBeHidden();
  await saveEntry(page);const [entry]=await (await request.get('/api/entries')).json();expect(entry.startAt).toBe('2026-11-11T12:15:17.123Z');
- await page.getByRole('button',{name:'Edit Sleep at 13:15',exact:true}).click();await page.getByLabel('Notes').fill('Keep the exact start.');await saveEntry(page,'Save changes');
+ await page.getByRole('button',{name:'Edit Sleep at 13:15',exact:true}).click();await page.locator('.entry-details summary').click();await page.getByLabel('Notes').fill('Keep the exact start.');await saveEntry(page,'Save changes');
  const [edited]=await (await request.get('/api/entries')).json();expect(edited.startAt).toBe(entry.startAt);
 });
 
 test('other dates and nonexistent spring times remain explicit and keep a failed draft',async({page})=>{
  await page.getByLabel('Start date',{exact:true}).fill('2026-03-29');
  await page.getByRole('listbox',{name:'Start hour',exact:true}).focus();await page.keyboard.press('Home');await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
- await page.getByRole('button',{name:'Save entry',exact:true}).click();await expect(page.getByRole('alert')).toContainText('does not exist');
+ await page.locator('.entry-save-footer .save-button').click();await expect(page.getByRole('alert')).toContainText('does not exist');
  await expectEntryTime(page,'start','2026-03-29T02:30');await expect(page.locator('.entry-other-date')).toContainText('29 Mar 2026');
- await page.getByRole('listbox',{name:'Start hour',exact:true}).focus();await page.keyboard.press('ArrowDown');await page.getByRole('button',{name:'Save entry',exact:true}).click();await expect(page.locator('#entry-toggle')).toHaveAttribute('aria-expanded','false');
+ await page.getByRole('listbox',{name:'Start hour',exact:true}).focus();await page.keyboard.press('ArrowDown');await page.locator('.entry-save-footer .save-button').click();await expect(page.locator('#entry-toggle')).toHaveAttribute('aria-expanded','false');
 });
 
 test('wheel mounting, hidden draft restoration, and helper alignment do not change an autumn occurrence',async({page,request})=>{
@@ -91,7 +92,7 @@ test('sticky save stays inside the form, survives errors, and leaves the screen 
  };
  await check();await page.getByLabel('Notes').fill('Keep this draft.');await check();
  await page.route('**/api/entry-saves/*',route=>route.request().method()==='POST'?route.fulfill({status:503,json:{error:'Try again.'}}):route.continue());
- await page.getByRole('button',{name:'Save entry',exact:true}).click();await expect(footer.getByRole('alert')).toContainText('save is unconfirmed');await check();
+ await page.locator('.entry-save-footer .save-button').click();await expect(footer.getByRole('alert')).toContainText('save is unconfirmed');await check();
  await page.screenshot({path:info.outputPath('sticky-save.png')});
  await page.getByRole('button',{name:'Hide entry form',exact:true}).click();await expect(footer).toBeHidden();
 });
@@ -113,7 +114,7 @@ test('the save footer follows a reduced visual viewport and resets its keyboard 
  await page.evaluate(()=>{
   const viewport=Object.assign(new EventTarget(),{height:800,offsetTop:0});Object.defineProperty(window,'visualViewport',{configurable:true,value:viewport});(window as any).keyboardViewport=viewport;
  });
- await page.getByRole('button',{name:'Hide entry form',exact:true}).click();await page.getByRole('button',{name:'Add an entry',exact:true}).click();
+ await page.getByRole('button',{name:'Hide entry form',exact:true}).click();await page.getByRole('button',{name:'Resume draft',exact:true}).click();
  await page.getByLabel('Notes').focus();
  await page.evaluate(()=>{const viewport=(window as any).keyboardViewport;viewport.height=440;viewport.offsetTop=60;viewport.dispatchEvent(new Event('resize'));viewport.dispatchEvent(new Event('scroll'));});
  await expect(page.locator('#entry-form')).toHaveCSS('--entry-keyboard','300px');
@@ -171,13 +172,13 @@ test('the inline Set remains reachable while Save keeps keyboard clearance',asyn
  await page.setViewportSize({width:390,height:800});await page.evaluate(()=>{
   const viewport=Object.assign(new EventTarget(),{height:800,offsetTop:0});Object.defineProperty(window,'visualViewport',{configurable:true,value:viewport});(window as any).keyboardViewport=viewport;
  });
- await page.getByRole('button',{name:'Hide entry form',exact:true}).click();await page.getByRole('button',{name:'Add an entry',exact:true}).click();
+ await page.getByRole('button',{name:'Hide entry form',exact:true}).click();await page.getByRole('button',{name:'Resume draft',exact:true}).click();
  await showEndTime(page);await page.getByRole('button',{name:'End relative time',exact:true}).click();await page.getByRole('button',{name:'Start relative time',exact:true}).click();
  await expect(page.getByRole('button',{name:'Set end time',exact:true})).toHaveCount(0);
  await page.getByLabel('Notes').focus();
  await page.evaluate(()=>{const viewport=(window as any).keyboardViewport;viewport.height=440;viewport.offsetTop=60;viewport.dispatchEvent(new Event('resize'));});
  await expect(page.locator('#entry-form')).toHaveCSS('--entry-keyboard','300px');
- for(const name of ['Set start time','Save entry']){
+ for(const name of ['Set start time','Save sleep']){
   const button=page.getByRole('button',{name,exact:true});
   await button.scrollIntoViewIfNeeded();
   await expect.poll(()=>button.evaluate(element=>{const b=element.getBoundingClientRect();return b.top>=60&&b.bottom<=500&&element.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));})).toBe(true);
